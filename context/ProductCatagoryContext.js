@@ -1,31 +1,30 @@
+/**
+ * ProductCatagoryContext — fully offline, sample-data driven.
+ */
 import { createContext, useState } from "react";
-import axios from "axios";
-import { API_URL } from "./AuthContext";
+import { SAMPLE_CATEGORIES } from "../constants/sampleData";
 
 const ProductCatagorysContext = createContext();
 
 const ProductCatagoryProvider = ({ children }) => {
-  const [productCatagories, setProductCatagories] = useState([]);
+  const [productCatagories, setProductCatagories] = useState([
+    ...SAMPLE_CATEGORIES,
+  ]);
 
   const fetchProductCatagories = async () => {
-    const response = await axios.get(`${API_URL}/productcatagory`);
-    setProductCatagories(response.data);
+    setProductCatagories([...SAMPLE_CATEGORIES]);
   };
 
   const createProductCatagory = async (formData) => {
-    try {
-      const response = await fetch(`${API_URL}/productCatagory/`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-        body: formData,
-      });
-      return response;
-    } catch (e) {
-      console.log(e);
-      return { error: true, message: e.response.data.message };
-    }
+    await _delay(400);
+    const newCat = {
+      _id: `cat${Date.now()}`,
+      catagory: formData.get?.("catagory") ?? "New Category",
+      icon: "pricetag-outline",
+    };
+    SAMPLE_CATEGORIES.push(newCat);
+    setProductCatagories([...SAMPLE_CATEGORIES]);
+    return { data: newCat };
   };
 
   const valueToShare = {
@@ -42,5 +41,6 @@ const ProductCatagoryProvider = ({ children }) => {
 };
 
 export { ProductCatagoryProvider };
-
 export default ProductCatagorysContext;
+
+const _delay = (ms) => new Promise((r) => setTimeout(r, ms));

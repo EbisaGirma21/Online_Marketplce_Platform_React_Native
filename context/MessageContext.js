@@ -1,49 +1,58 @@
-import { createContext, useContext, useState } from "react";
-import axios from "axios";
-import * as SecureStorage from "expo-secure-store";
-import { API_URL } from "./AuthContext";
+/**
+ * MessageContext — fully offline, sample-data driven.
+ */
+import { createContext, useState } from "react";
+import {
+  SAMPLE_CHAT_MESSAGES,
+  SAMPLE_CHAT_THREADS,
+} from "../constants/sampleData";
 
 const MessageContext = createContext();
+
+// Local mutable store so messages persist across the session
+const _store = { ...SAMPLE_CHAT_MESSAGES };
 
 const MessageProvider = ({ children }) => {
   const [messages, setMessages] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
 
-  const fetchMessages = async (recepientId) => {
-    const senderId = await SecureStorage.getItemAsync("user");
-    const response = await axios.get(
-      `${API_URL}/message/${senderId}/${recepientId}`
-    );
-    setMessages(response.data);
+  const fetchMessages = async (recipientId) => {
+    await _delay(300);
+    const thread = _store[recipientId] ?? [];
+    // Return most recent first (inverted FlatList)
+    setMessages([...thread].reverse());
   };
 
-  const sendMessage = async (recepientId, messageType, message) => {
+  const sendMessage = async (recipientId, messageType, message) => {
     setIsLoading(true);
-    const _id = await SecureStorage.getItemAsync("user");
-    try {
-      const response = await axios.post(`${API_URL}/message`, {
-        senderId: _id,
-        recepientId,
-        messageType,
-        message,
-      });
-      setIsLoading(false);
-      return response;
-    } catch (e) {
-      return { error: true, message: e.response.data.message };
-    }
-  };
-  const updateStatus = async (recepientId) => {
-    const senderId = await SecureStorage.getItemAsync("user");
+    await _delay(300);
 
-    try {
-      const result = await axios.put(
-        `${API_URL}/message/updateChatStatus/${senderId}/${recepientId}`
-      );
-      return result;
-    } catch (e) {
-      return { error: true, message: e.response.data.message };
+    const newMsg = {
+      _id: `msg${Date.now()}`,
+      senderId: { _id: "u1" }, // always "current user" in offline mode
+      message,
+      messageType,
+      timeStamp: new Date().toISOString(),
+    };
+
+    if (!_store[recipientId]) _store[recipientId] = [];
+    _store[recipientId].push(newMsg);
+
+    // Refresh the displayed thread
+    setMessages([..._store[recipientId]].reverse());
+    setIsLoading(false);
+    return { data: newMsg };
+  };
+
+  const updateStatus = async (recipientId) => {
+    await _delay(200);
+    // Mark thread as seen locally
+    const thread = SAMPLE_CHAT_THREADS.find((t) => t._id === recipientId);
+    if (thread) {
+      thread.chatStatus = "seen";
+      thread.unSeenMessage = 0;
     }
+    return { data: { message: "Status updated" } };
   };
 
   const valueToShare = {
@@ -62,5 +71,6 @@ const MessageProvider = ({ children }) => {
 };
 
 export { MessageProvider };
-
 export default MessageContext;
+
+const _delay = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -6,6 +6,7 @@ import {
   ToastAndroid,
   TouchableOpacity,
   Image,
+  Platform,
 } from "react-native";
 import { Picker } from "@react-native-picker/picker";
 import React, { useContext, useEffect, useState } from "react";
@@ -17,24 +18,25 @@ import ProductCatagorysContext from "../../../context/ProductCatagoryContext";
 import { useNavigation } from "@react-navigation/native";
 import ProductContext from "../../../context/ProductContext";
 import * as ImagePicker from "expo-image-picker";
-import { AntDesign } from "@expo/vector-icons";
+import { Ionicons, AntDesign } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SAMPLE_CATEGORIES } from "../../../constants/sampleData";
 
 export default function Sell() {
   const { authState, role, onSellerRegistration, id, setRole } = useAuth();
   const { productCatagories, fetchProductCatagories } = useContext(
-    ProductCatagorysContext
+    ProductCatagorysContext,
   );
   const { createProduct } = useContext(ProductContext);
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
 
-  // the information to submitted by buyer
   const [kebeleId, setKebeleId] = useState("");
   const [nationalId, setNationalId] = useState("");
   const [birthDate, setBirthDate] = useState("");
-  const [specificLoaction, setSpecificLocation] = useState("");
+  const [specificLocation, setSpecificLocation] = useState("");
 
-  // product infromation
   const [image, setImage] = useState(null);
   const [catagory, setCatagory] = useState("");
   const [productName, setProductName] = useState("");
@@ -47,87 +49,71 @@ export default function Sell() {
   const [shortDescription, setShortDescription] = useState("");
   const [location, setLocation] = useState("");
 
-  // for product names
-  const [searchText, setSearchText] = useState("");
-  const [suggestedTags, setSuggestedTags] = useState([]);
+  const displayCategories =
+    productCatagories.length > 0 ? productCatagories : SAMPLE_CATEGORIES;
 
-  // authState.authenticated effect
   useEffect(() => {
-    const authChecker = async () => {
-      if (!authState.authenticated) {
-        navigation.navigate("home");
-      }
-    };
-
-    authChecker();
+    if (!authState.authenticated) navigation.navigate("(drawer)");
   }, [authState.authenticated]);
 
-  // product catagory effect
   useEffect(() => {
     fetchProductCatagories();
   }, []);
 
-  // buyer information submission handler
   const handleSubmitPress = async () => {
     const result = await onSellerRegistration(
       kebeleId,
       nationalId,
       birthDate,
-      specificLoaction
+      specificLocation,
     );
-
     if (result && result.error) {
       alert(result.msg);
     } else {
       setRole("seller");
-      showToast("Your Information Successfully");
+      showToast("Information submitted successfully!");
     }
   };
 
-  // to pick an image from the
   const pickImage = async () => {
     try {
-      let result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.All,
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
-        quality: 1,
+        aspect: [4, 3],
+        quality: 0.8,
       });
-
-      if (!result.canceled) {
-        setImage(result.assets[0].uri);
-      }
+      if (!result.canceled) setImage(result.assets[0].uri);
     } catch (error) {
       console.error("Error picking image:", error);
     }
   };
 
-  // product information submission handler
   const handlePostProduct = async () => {
-    const formData = new FormData();
-    if (image) {
-      const localUri = image;
-      const filename = localUri.split("/").pop();
-
-      formData.append("image", {
-        uri: localUri,
-        name: filename,
-        type: "image/jpeg",
-      });
-      formData.append("catagory", catagory);
-      formData.append("productName", productName);
-      formData.append("brandName", brandName);
-      formData.append("modelName", modelName);
-      formData.append("specification", specification);
-      formData.append("amount", amount);
-      formData.append("price", price);
-      formData.append("condition", condition);
-      formData.append("shortDescription", shortDescription);
-      formData.append("location", location);
-      formData.append("owner", id);
+    if (!image) {
+      alert("Please add a product image");
+      return;
     }
+    const formData = new FormData();
+    const filename = image.split("/").pop();
+    formData.append("image", {
+      uri: image,
+      name: filename,
+      type: "image/jpeg",
+    });
+    formData.append("catagory", catagory);
+    formData.append("productName", productName);
+    formData.append("brandName", brandName);
+    formData.append("modelName", modelName);
+    formData.append("specification", specification);
+    formData.append("amount", amount);
+    formData.append("price", price);
+    formData.append("condition", condition);
+    formData.append("shortDescription", shortDescription);
+    formData.append("location", location);
+    formData.append("owner", id);
 
     const result = await createProduct(formData);
-
     if (result && result.error) {
       alert(result.message);
     } else {
@@ -140,287 +126,483 @@ export default function Sell() {
       setCondition("");
       setLocation("");
       setShortDescription("");
-      showToast("Product Created Successfully");
+      setImage(null);
+      showToast("Product listed successfully!");
     }
   };
 
-  // toast Funtion
   function showToast(message) {
-    ToastAndroid.show(message, ToastAndroid.SHORT);
+    if (Platform.OS === "android") {
+      ToastAndroid.show(message, ToastAndroid.SHORT);
+    } else {
+      alert(message);
+    }
   }
 
-  // filtering product catagory
-  const filteredCatagory = productCatagories.filter(
-    (item) => item._id === catagory
-  );
-
-  const handleInputChange = (text) => {
-    setSearchText(text);
-    const filteredTags = filteredCatagory.flatMap((product) =>
-      product.productNames.filter((tag) =>
-        tag.name.toLowerCase().includes(searchText.toLowerCase())
-      )
-    );
-    setSuggestedTags(filteredTags);
-  };
-  const handleTagSelect = (tag) => {
-    setSearchText(tag);
-    setProductName(tag);
-    setSuggestedTags([]);
-  };
-
-  const renderItem = ({ item }) => (
-    <TouchableOpacity
-      style={styles.list}
-      key={item.name}
-      onPress={() => handleTagSelect(item)}
-    >
-      <Text style={{ color: COLOR.jade }} key={item._id}>
-        {item.name}
-      </Text>
-    </TouchableOpacity>
-  );
+  // Buyer verification form
   if (role === "buyer") {
     return (
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingTop: insets.top + 16 },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
         <StatusBar style="dark" />
+        <View style={styles.verifyIllustration}>
+          <View style={styles.verifyIconCircle}>
+            <Ionicons
+              name="shield-checkmark-outline"
+              size={40}
+              color={COLOR.jade}
+            />
+          </View>
+          <Text style={styles.verifyTitle}>Seller Verification</Text>
+          <Text style={styles.verifySubtitle}>
+            We need to verify your identity before you can list products.
+          </Text>
+        </View>
 
-        <View style={styles.form}>
-          <Text style={styles.formTitle}>Add Your Product</Text>
+        <View style={styles.formCard}>
           <TextField
-            placeholder="Kebele ID"
-            onChangeText={(text) => setKebeleId(text)}
+            label="Kebele ID"
+            placeholder="Enter your Kebele ID"
+            onChangeText={setKebeleId}
             value={kebeleId}
+            leftIcon={
+              <Ionicons name="card-outline" size={18} color={COLOR.mist} />
+            }
           />
+          <View style={{ height: 12 }} />
           <TextField
-            placeholder="National ID"
-            onChangeText={(text) => setNationalId(text)}
+            label="National ID"
+            placeholder="Enter your National ID"
+            onChangeText={setNationalId}
             value={nationalId}
+            leftIcon={
+              <Ionicons name="id-card-outline" size={18} color={COLOR.mist} />
+            }
           />
+          <View style={{ height: 12 }} />
           <TextField
-            placeholder="Birth day"
-            onChangeText={(text) => setBirthDate(text)}
+            label="Date of Birth"
+            placeholder="DD/MM/YYYY"
+            onChangeText={setBirthDate}
             value={birthDate}
+            leftIcon={
+              <Ionicons name="calendar-outline" size={18} color={COLOR.mist} />
+            }
           />
+          <View style={{ height: 12 }} />
           <TextField
-            placeholder="Specific Location"
-            onChangeText={(text) => setSpecificLocation(text)}
-            value={specificLoaction}
+            label="Specific Location"
+            placeholder="Neighborhood or landmark"
+            onChangeText={setSpecificLocation}
+            value={specificLocation}
+            leftIcon={
+              <Ionicons name="location-outline" size={18} color={COLOR.mist} />
+            }
           />
-          <Button title="Submit" onPress={handleSubmitPress} />
-        </View>
-      </ScrollView>
-    );
-  } else {
-    return (
-      <ScrollView showsVerticalScrollIndicator={false}>
-        <StatusBar style="dark" />
-        <View style={{ display: "flex", flexDirection: "row", width: "95%" }}>
-          <TouchableOpacity style={styles.upButton} onPress={pickImage}>
-            <AntDesign
-              name="cloudupload"
-              size={54}
-              color="#00a76f"
-              style={{ alignSelf: "center" }}
-            />
-            <Text
-              style={{ color: "#00a76f", fontSize: 18, alignSelf: "center" }}
-            >
-              Choose a photo
-            </Text>
-          </TouchableOpacity>
-          <View style={styles.myImageView}>
-            {image ? (
-              <Image style={styles.myImage} source={{ uri: image }} />
-            ) : (
-              <Image
-                style={styles.myImage}
-                source={require("../../../assets/product.png")}
-              />
-            )}
-          </View>
-        </View>
-        <View style={styles.form}>
-          <Picker
-            selectedValue={catagory}
-            onValueChange={(itemValue, itemIndex) => setCatagory(itemValue)}
-            style={styles.dropdown}
-          >
-            <Picker.Item label="Choose a Category" value="" />
-            {productCatagories.map((category) => (
-              <Picker.Item
-                key={category._id}
-                label={category.catagory}
-                value={category._id}
-              />
-            ))}
-          </Picker>
-          <View style={styles.productName}>
-            <Text style={styles.label}>Product Name</Text>
-            <TextField
-              placeholder="Product Name"
-              value={productName}
-              onChangeText={(text) => setProductName(text)}
-              // onChangeText={handleInputChange}
-              // style={styles.productInput}
-            />
-            {/* <FlatList
-              data={suggestedTags}
-              keyExtractor={(item) => item}
-              renderItem={renderItem}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.myList}
-            /> */}
-          </View>
-          <Text style={styles.label}>Brand Name</Text>
-          <TextField
-            placeholder="Brand Name"
-            value={brandName}
-            onChangeText={setBrandName}
+          <View style={{ height: 20 }} />
+          <Button
+            title="Submit for Verification"
+            onPress={handleSubmitPress}
+            fullWidth
+            size="lg"
           />
-          <Text style={styles.label}>Model Name</Text>
-          <TextField
-            placeholder="Model Name"
-            value={modelName}
-            onChangeText={setModelName}
-          />
-          <Text style={styles.label}>Specification</Text>
-          <TextField
-            placeholder="Some Detail Specification"
-            value={specification}
-            onChangeText={setSpecification}
-          />
-          <Text style={styles.label}>Amount</Text>
-          <TextField
-            placeholder="Amount"
-            value={amount}
-            onChangeText={setAmount}
-          />
-          <Text style={styles.label}>Price</Text>
-          <TextField
-            placeholder="Price"
-            value={price}
-            onChangeText={setPrice}
-          />
-          <Text style={styles.label}>Condition</Text>
-          <TextField
-            placeholder="Condition"
-            value={condition}
-            onChangeText={setCondition}
-          />
-          <Text style={styles.label}>Short Description</Text>
-          <TextField
-            placeholder="Short Description"
-            value={shortDescription}
-            onChangeText={setShortDescription}
-          />
-          <Text style={styles.label}>Location of Product</Text>
-          <TextField
-            placeholder="Location where product exists"
-            value={location}
-            onChangeText={setLocation}
-          />
-          <TouchableOpacity
-            style={styles.postButton}
-            onPress={handlePostProduct}
-          >
-            <Text
-              style={{ color: "#00a76f", fontSize: 18, alignSelf: "center" }}
-            >
-              Post Product
-            </Text>
-          </TouchableOpacity>
         </View>
       </ScrollView>
     );
   }
+
+  // Seller listing form
+  return (
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={[
+        styles.scrollContent,
+        { paddingTop: insets.top + 8 },
+      ]}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+    >
+      <StatusBar style="dark" />
+
+      {/* Header */}
+      <View style={styles.pageHeader}>
+        <Text style={styles.pageTitle}>List a Product</Text>
+        <Text style={styles.pageSubtitle}>
+          Fill in the details to post your listing
+        </Text>
+      </View>
+
+      {/* Image Upload */}
+      <View style={styles.imageSection}>
+        <TouchableOpacity
+          style={styles.imagePicker}
+          onPress={pickImage}
+          activeOpacity={0.8}
+        >
+          {image ? (
+            <>
+              <Image style={styles.pickedImage} source={{ uri: image }} />
+              <View style={styles.imageOverlay}>
+                <Ionicons name="camera" size={24} color={COLOR.white} />
+                <Text style={styles.imageOverlayText}>Change Photo</Text>
+              </View>
+            </>
+          ) : (
+            <View style={styles.imagePlaceholder}>
+              <Ionicons
+                name="cloud-upload-outline"
+                size={36}
+                color={COLOR.jade}
+              />
+              <Text style={styles.imagePlaceholderTitle}>
+                Add Product Photo
+              </Text>
+              <Text style={styles.imagePlaceholderSub}>
+                Tap to choose from gallery
+              </Text>
+            </View>
+          )}
+        </TouchableOpacity>
+      </View>
+
+      {/* Form */}
+      <View style={styles.formCard}>
+        <Text style={styles.formSectionTitle}>Category & Basics</Text>
+
+        <View style={styles.pickerWrapper}>
+          <Text style={styles.pickerLabel}>Category</Text>
+          <View style={styles.pickerContainer}>
+            <Picker
+              selectedValue={catagory}
+              onValueChange={(val) => setCatagory(val)}
+              style={styles.picker}
+              dropdownIconColor={COLOR.jade}
+            >
+              <Picker.Item
+                label="Choose a Category"
+                value=""
+                color={COLOR.mist}
+              />
+              {displayCategories.map((cat) => (
+                <Picker.Item
+                  key={cat._id}
+                  label={cat.catagory}
+                  value={cat._id}
+                  color={COLOR.shark}
+                />
+              ))}
+            </Picker>
+          </View>
+        </View>
+
+        <View style={{ height: 12 }} />
+        <TextField
+          label="Product Name"
+          placeholder="e.g. iPhone 15 Pro"
+          value={productName}
+          onChangeText={setProductName}
+        />
+        <View style={{ height: 12 }} />
+        <View style={styles.rowFields}>
+          <View style={styles.halfField}>
+            <TextField
+              label="Brand"
+              placeholder="Apple"
+              value={brandName}
+              onChangeText={setBrandName}
+            />
+          </View>
+          <View style={styles.halfField}>
+            <TextField
+              label="Model"
+              placeholder="15 Pro Max"
+              value={modelName}
+              onChangeText={setModelName}
+            />
+          </View>
+        </View>
+
+        <View style={{ height: 16 }} />
+        <Text style={styles.formSectionTitle}>Pricing & Condition</Text>
+
+        <View style={styles.rowFields}>
+          <View style={styles.halfField}>
+            <TextField
+              label="Price (ETB)"
+              placeholder="0.00"
+              keyboardType="numeric"
+              value={price}
+              onChangeText={setPrice}
+              leftIcon={
+                <Text style={{ color: COLOR.jade, fontWeight: "700" }}>
+                  ETB
+                </Text>
+              }
+            />
+          </View>
+          <View style={styles.halfField}>
+            <TextField
+              label="Amount"
+              placeholder="1"
+              keyboardType="numeric"
+              value={amount}
+              onChangeText={setAmount}
+            />
+          </View>
+        </View>
+
+        <View style={{ height: 12 }} />
+        <Text style={styles.fieldLabel}>Condition</Text>
+        <View style={styles.conditionRow}>
+          {["New", "Like New", "Used", "For Parts"].map((c) => (
+            <TouchableOpacity
+              key={c}
+              style={[
+                styles.conditionChip,
+                condition === c && styles.conditionChipActive,
+              ]}
+              onPress={() => setCondition(c)}
+            >
+              <Text
+                style={[
+                  styles.conditionChipText,
+                  condition === c && styles.conditionChipTextActive,
+                ]}
+              >
+                {c}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <View style={{ height: 16 }} />
+        <Text style={styles.formSectionTitle}>Details</Text>
+
+        <TextField
+          label="Specification"
+          placeholder="Key specs and features..."
+          value={specification}
+          onChangeText={setSpecification}
+          multiline
+          numberOfLines={3}
+        />
+        <View style={{ height: 12 }} />
+        <TextField
+          label="Short Description"
+          placeholder="Describe your product in a few words..."
+          value={shortDescription}
+          onChangeText={setShortDescription}
+          multiline
+          numberOfLines={3}
+        />
+        <View style={{ height: 12 }} />
+        <TextField
+          label="Product Location"
+          placeholder="Where is the product located?"
+          value={location}
+          onChangeText={setLocation}
+          leftIcon={
+            <Ionicons name="location-outline" size={18} color={COLOR.mist} />
+          }
+        />
+
+        <View style={{ height: 24 }} />
+        <Button
+          title="Post Product"
+          onPress={handlePostProduct}
+          fullWidth
+          size="lg"
+          icon={
+            <Ionicons
+              name="checkmark-circle-outline"
+              size={18}
+              color={COLOR.white}
+            />
+          }
+        />
+      </View>
+    </ScrollView>
+  );
 }
 
 const styles = StyleSheet.create({
-  form: {
-    width: "90%",
-    alignSelf: "center",
+  container: {
+    flex: 1,
+    backgroundColor: COLOR.offWhite,
   },
-  formTitle: {
-    alignSelf: "center",
-    fontWeight: "bold",
-    fontSize: 18,
-    color: COLOR.palesky,
+  scrollContent: {
+    paddingBottom: 40,
+    paddingHorizontal: 16,
   },
-  postButton: {
-    alignSelf: "center",
-    width: "80%",
-    backgroundColor: "#c7e2d9",
-    padding: 15,
-    paddingHorizontal: 50,
-    marginVertical: 10,
-    borderRadius: 10,
+  pageHeader: {
+    marginBottom: 16,
   },
-  productName: {
-    position: "relative",
+  pageTitle: {
+    fontSize: 24,
+    fontWeight: "700",
+    color: COLOR.shark,
+    letterSpacing: -0.3,
   },
-  productInput: {
-    width: "95%",
-    backgroundColor: "#fff",
-    alignSelf: "center",
-    padding: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: COLOR.jade,
+  pageSubtitle: {
+    fontSize: 14,
+    color: COLOR.mist,
+    marginTop: 4,
   },
-  myList: {
-    position: "absolute",
-    right: "5%",
-    top: "20%",
+  imageSection: {
+    marginBottom: 16,
   },
-  list: {
-    padding: 5,
-    color: COLOR.jade,
-    margin: 2,
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: COLOR.jade,
+  imagePicker: {
+    height: 200,
+    borderRadius: 16,
+    overflow: "hidden",
+    backgroundColor: COLOR.white,
+    borderWidth: 2,
+    borderColor: COLOR.border,
+    borderStyle: "dashed",
+    elevation: 1,
   },
-  dropdown: {
-    width: "95%",
-    backgroundColor: COLOR.swansdown,
-    alignSelf: "center",
-    padding: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: COLOR.jade,
-    marginBottom: 10,
-  },
-  myImage: {
+  pickedImage: {
     width: "100%",
-    height: 140,
-    objectFit: "contain",
+    height: "100%",
+    resizeMode: "cover",
   },
-  myImageView: {
-    width: "50%",
-    height: 150,
-    borderRadius: 5,
-    margin: 5,
-    alignSelf: "center",
-    backgroundColor: COLOR.jade,
-    justifyContent: "center",
-  },
-  upButton: {
-    width: "50%",
-    backgroundColor: COLOR.swansdown,
-    padding: 10,
-    margin: 5,
-    borderRadius: 5,
-    paddingVertical: 15,
+  imageOverlay: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    padding: 10,
+    gap: 8,
   },
-  label: {
-    marginLeft: "5%",
+  imageOverlayText: {
+    color: COLOR.white,
+    fontWeight: "600",
+    fontSize: 14,
+  },
+  imagePlaceholder: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  imagePlaceholderTitle: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: COLOR.iron,
+  },
+  imagePlaceholderSub: {
+    fontSize: 13,
+    color: COLOR.mist,
+  },
+  formCard: {
+    backgroundColor: COLOR.white,
+    borderRadius: 20,
+    padding: 20,
+    elevation: 2,
+    shadowColor: COLOR.shadow,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 1,
+    shadowRadius: 8,
+  },
+  formSectionTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: COLOR.jade,
+    textTransform: "uppercase",
+    letterSpacing: 0.8,
+    marginBottom: 14,
+  },
+  pickerWrapper: {
+    marginBottom: 4,
+  },
+  pickerLabel: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: COLOR.iron,
+    marginBottom: 6,
+  },
+  pickerContainer: {
+    borderWidth: 1.5,
+    borderColor: COLOR.border,
+    borderRadius: 12,
+    overflow: "hidden",
+    backgroundColor: COLOR.white,
+  },
+  picker: {
+    color: COLOR.shark,
+  },
+  rowFields: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  halfField: {
+    flex: 1,
+  },
+  fieldLabel: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: COLOR.iron,
+    marginBottom: 8,
+  },
+  conditionRow: {
+    flexDirection: "row",
+    gap: 8,
+    flexWrap: "wrap",
+  },
+  conditionChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: COLOR.border,
+    backgroundColor: COLOR.white,
+  },
+  conditionChipActive: {
+    backgroundColor: COLOR.jade,
+    borderColor: COLOR.jade,
+  },
+  conditionChipText: {
+    fontSize: 13,
+    fontWeight: "600",
     color: COLOR.palesky,
-    paddingTop: 5,
-
-    fontSize: 18,
+  },
+  conditionChipTextActive: {
+    color: COLOR.white,
+  },
+  // Buyer verification styles
+  verifyIllustration: {
+    alignItems: "center",
+    paddingVertical: 32,
+    gap: 8,
+  },
+  verifyIconCircle: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: COLOR.aquasqueeze,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  verifyTitle: {
+    fontSize: 22,
+    fontWeight: "700",
+    color: COLOR.shark,
+  },
+  verifySubtitle: {
+    fontSize: 14,
+    color: COLOR.mist,
+    textAlign: "center",
+    paddingHorizontal: 24,
   },
 });

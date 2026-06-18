@@ -14,6 +14,11 @@ const app = express();
 const port = 8000;
 app.use(cors());
 
+app.use((req, res, next) => {
+  console.log(req.path, req.method);
+  next();
+});
+
 // middleware
 app.use(bodyParser.json({ limit: "100mb" }));
 app.use(bodyParser.urlencoded({ limit: "100mb", extended: true }));

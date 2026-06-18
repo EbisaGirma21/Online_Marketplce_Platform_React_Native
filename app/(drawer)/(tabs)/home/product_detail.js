@@ -6,370 +6,712 @@ import {
   TouchableOpacity,
   Linking,
   ScrollView,
+  Share,
 } from "react-native";
 import React, { useContext, useEffect, useState } from "react";
 import { COLOR } from "../../../../constants/color";
 import TextField from "../../../../components/shared/TextField";
 import ProductCard from "../../../../components/home/ProductCard";
 import ProductContext from "../../../../context/ProductContext";
-import { FlatList } from "react-native-gesture-handler";
 import { useAuth } from "../../../../context/AuthContext";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import MessageContext from "../../../../context/MessageContext";
 import { StatusBar } from "expo-status-bar";
-// import { ScrollView } from "react-native-virtualized-view";
+import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  SAMPLE_PRODUCTS,
+  SAMPLE_USERS,
+} from "../../../../constants/sampleData";
+import Button from "../../../../components/shared/Button";
+import { FlatList } from "react-native-gesture-handler";
 
 const ProductDetail = () => {
-  // my context api
   const { products, fetchProducts, myWishList } = useContext(ProductContext);
   const { getCustomer, customer, id, authState } = useAuth();
   const { sendMessage } = useContext(MessageContext);
-
   const navigation = useNavigation();
-
-  // my use state
-  const [message, setMessage] = useState("");
-
-  // params
+  const insets = useSafeAreaInsets();
   const route = useRoute();
   const { productId } = route.params;
 
-  // text
-  const messageBody = "Please Call me back";
+  const [message, setMessage] = useState("");
+  const [wishlisted, setWishlisted] = useState(false);
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
 
-  // product use effect
+  const displayProducts = products.length > 0 ? products : SAMPLE_PRODUCTS;
+
   useEffect(() => {
     productId && fetchProducts();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [productId]);
 
-  const filteredProduct = products.filter((product) => {
-    return product._id === productId;
-  });
-  const otherProducts = products.filter((product) => {
-    return product._id !== productId;
-  });
+  const filteredProduct =
+    displayProducts.find((p) => p._id === productId) || displayProducts[0];
+  const otherProducts = displayProducts
+    .filter((p) => p._id !== filteredProduct?._id)
+    .slice(0, 6);
 
-  // product use effect
   useEffect(() => {
-    filteredProduct && getCustomer(filteredProduct[0].productOwner);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filteredProduct]);
+    if (filteredProduct?.productOwner) {
+      const ownerId =
+        filteredProduct.productOwner._id || filteredProduct.productOwner;
+      getCustomer(ownerId);
+    }
+  }, [filteredProduct?._id]);
 
-  const renderItem = ({ item }) => (
-    <View style={styles.productList}>
-      <View style={{ width: "35%" }}>
-        <ProductCard catagory={item.brandName} imageUrl={item.image.url} />
+  if (!filteredProduct) {
+    return (
+      <View style={styles.loadingScreen}>
+        <Ionicons name="cube-outline" size={48} color={COLOR.mist} />
+        <Text style={styles.loadingText}>Product not found</Text>
       </View>
-      <View style={{ width: "55%", alignSelf: "center" }}>
-        <Text style={{ color: COLOR.palesky, fontWeight: "bold", padding: 5 }}>
-          {item.productName}
-        </Text>
-        <Text style={{ color: COLOR.palesky, fontWeight: "bold", padding: 5 }}>
-          {item.modelName}
-        </Text>
-        <Text style={{ color: COLOR.jade, fontWeight: "bold", padding: 5 }}>
-          ETB {item.price}
-        </Text>
-      </View>
-    </View>
-  );
+    );
+  }
 
-  const handleCallPress = () => {
-    const phoneNumber = `tel:${customer.phoneNumber}`;
-    Linking.openURL(phoneNumber);
-  };
+  const displayCustomer = customer?.firstName
+    ? customer
+    : (SAMPLE_USERS.find((u) => u._id === filteredProduct?.productOwner?._id) ??
+      SAMPLE_USERS[1]);
+  const isOwner =
+    id &&
+    (id === filteredProduct.productOwner?._id ||
+      id === filteredProduct.productOwner);
 
-  const handleSendTextPress = () => {
-    const smsUrl = `sms:${customer.phoneNumber}${
-      messageBody ? `?body=${encodeURIComponent(messageBody)}` : ""
-    }`;
-    Linking.openURL(smsUrl);
-  };
+  const handleCallPress = () =>
+    Linking.openURL(`tel:${displayCustomer.phoneNumber}`);
+  const handleSMSPress = () =>
+    Linking.openURL(
+      `sms:${displayCustomer.phoneNumber}?body=Hi, I'm interested in your ${filteredProduct.productName}`,
+    );
+
   const handleStartChatPress = async () => {
     if (!authState.authenticated) {
       navigation.navigate("auth");
-    } else {
-      const messageType = "text";
-      const result = await sendMessage(
-        filteredProduct[0].productOwner,
-        messageType,
-        message
-      );
-      if (result && result.error) {
-        console.log("Error Sent");
-      } else {
-        setMessage("");
-        navigation.navigate("message");
-      }
+      return;
+    }
+    const ownerId =
+      filteredProduct.productOwner?._id || filteredProduct.productOwner;
+    const result = await sendMessage(
+      ownerId,
+      "text",
+      message || `I'm interested in your ${filteredProduct.productName}`,
+    );
+    if (!result?.error) {
+      setMessage("");
+      navigation.navigate("message");
     }
   };
 
   const handleWishListPress = async () => {
     if (!authState.authenticated) {
       navigation.navigate("auth");
-    } else {
-      const result = await myWishList(productId);
-      if (result && result.error) {
-      } else {
-        alert("Successfully added");
-      }
+      return;
     }
+    const result = await myWishList(productId);
+    if (!result?.error) setWishlisted(!wishlisted);
   };
 
+  const handleShare = async () => {
+    await Share.share({
+      message: `Check out ${filteredProduct.brandName} ${filteredProduct.productName} for ETB ${filteredProduct.price} on My Market!`,
+    });
+  };
+
+  const detailItems = [
+    { label: "Brand", value: filteredProduct.brandName },
+    { label: "Model", value: filteredProduct.modelName },
+    { label: "Condition", value: filteredProduct.condition },
+    { label: "Specification", value: filteredProduct.specification },
+    { label: "Location", value: filteredProduct.productLocation },
+    { label: "Amount", value: filteredProduct.amount },
+  ];
+
   return (
-    <ScrollView>
-      <StatusBar style="dark" />
-      <View>
+    <View style={styles.screen}>
+      <StatusBar style="light" backgroundColor="#00a76f" />
+
+      {/* Sticky header */}
+      <View style={[styles.stickyHeader, { paddingTop: insets.top + 4 }]}>
+        <TouchableOpacity
+          style={styles.headerBtn}
+          onPress={() => navigation.goBack()}
+        >
+          <Ionicons name="arrow-back" size={20} color={COLOR.shark} />
+        </TouchableOpacity>
+        <View style={styles.headerActions}>
+          <TouchableOpacity style={styles.headerBtn} onPress={handleShare}>
+            <Ionicons name="share-outline" size={20} color={COLOR.shark} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.headerBtn}
+            onPress={handleWishListPress}
+          >
+            <Ionicons
+              name={wishlisted ? "heart" : "heart-outline"}
+              size={20}
+              color={wishlisted ? COLOR.coral : COLOR.shark}
+            />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 100 }}
+      >
+        {/* Product Image */}
         <Image
           source={
-            filteredProduct[0].image.url
-              ? { uri: filteredProduct[0].image.url }
+            filteredProduct.image?.url
+              ? { uri: filteredProduct.image.url }
               : require("../../../../assets/myImage.jpg")
           }
-          style={styles.myProduct}
+          style={styles.productImage}
+          resizeMode="cover"
         />
-        <View style={styles.topCard}>
-          <View style={{ display: "flex", flexDirection: "row" }}>
-            <View style={{ paddingLeft: 5, width: "50%" }}>
-              <Text
-                style={{ color: COLOR.palesky, fontWeight: "bold", padding: 5 }}
-              >
-                Name: {filteredProduct[0].productName}
-              </Text>
-              <Text
-                style={{ color: COLOR.palesky, fontWeight: "bold", padding: 5 }}
-              >
-                Brand: {filteredProduct[0].brandName}
-              </Text>
-              <Text
-                style={{ color: COLOR.jade, fontWeight: "bold", padding: 5 }}
-              >
-                Price: ETB {filteredProduct[0].price}
+
+        {/* Price & Title */}
+        <View style={styles.titleSection}>
+          <View style={styles.titleRow}>
+            <View style={styles.titleInfo}>
+              <Text style={styles.brand}>{filteredProduct.brandName}</Text>
+              <Text style={styles.productName}>
+                {filteredProduct.productName}
               </Text>
             </View>
-            <View style={{ paddingLeft: 5, width: "50%" }}>
-              <Text
-                style={{ color: COLOR.palesky, fontWeight: "bold", padding: 5 }}
+            <Text style={styles.price}>
+              ETB {Number(filteredProduct.price).toLocaleString()}
+            </Text>
+          </View>
+          <View style={styles.metaRow}>
+            {filteredProduct.condition && (
+              <View
+                style={[
+                  styles.conditionBadge,
+                  filteredProduct.condition === "New"
+                    ? styles.badgeNew
+                    : styles.badgeUsed,
+                ]}
               >
-                Model: {filteredProduct[0].modelName}
-              </Text>
-              <Text
-                style={{ color: COLOR.palesky, fontWeight: "bold", padding: 5 }}
-              >
-                Spec: {filteredProduct[0].specification}
-              </Text>
-              <Text
-                style={{ color: COLOR.palesky, fontWeight: "bold", padding: 5 }}
-              >
-                Condition: {filteredProduct[0].condition}
+                <Text style={styles.conditionText}>
+                  {filteredProduct.condition}
+                </Text>
+              </View>
+            )}
+            <View style={styles.locationChip}>
+              <Ionicons name="location-outline" size={13} color={COLOR.mist} />
+              <Text style={styles.locationText}>
+                {filteredProduct.productLocation || "—"}
               </Text>
             </View>
           </View>
-          {id !== filteredProduct[0].productOwner._id && (
-            <View style={styles.topInnerCard}>
-              <TouchableOpacity
-                style={styles.reqButton}
-                onPress={handleSendTextPress}
-              >
-                <Text style={{ alignSelf: "center", color: COLOR.palesky }}>
-                  Request Call Back
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.callButton}
-                onPress={handleCallPress}
-              >
-                <Text style={{ alignSelf: "center", color: "#fff" }}>Call</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-          {id === filteredProduct[0].productOwner._id && (
-            <View style={styles.topInnerCard}>
-              <TouchableOpacity
-                style={styles.reqButton}
-                onPress={() => {
-                  navigation.navigate("edit_product", {
-                    product: filteredProduct[0],
-                  });
-                }}
-              >
-                <Text style={{ alignSelf: "center", color: COLOR.palesky }}>
-                  Edit Product
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.callButton} onPress={() => {}}>
-                <Text style={{ alignSelf: "center", color: "#fff" }}>
-                  Remove Product
-                </Text>
-              </TouchableOpacity>
-            </View>
-          )}
         </View>
-        {id !== filteredProduct[0].productOwner._id && (
-          <View style={styles.contactCard}>
-            <Text>Start to chat with seller</Text>
-            <View style={styles.topInnerCards}>
-              <TouchableOpacity style={styles.cButton}>
-                <Text style={{ alignSelf: "center", color: COLOR.palesky }}>
-                  Add to Cart
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.cButton}>
-                <Text style={{ alignSelf: "center", color: COLOR.palesky }}>
-                  Is this avialable
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.cButton}>
-                <Text style={{ alignSelf: "center", color: COLOR.palesky }}>
-                  Last price
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.cButton}
-                onPress={handleWishListPress}
-              >
-                <Text style={{ alignSelf: "center", color: COLOR.palesky }}>
-                  Add to Wishlist
-                </Text>
-              </TouchableOpacity>
-            </View>
-            <TextField
-              placeholder={"Write your message here"}
-              value={message}
-              onChangeText={(text) => setMessage(text)}
-            />
-            <TouchableOpacity
-              style={styles.chatButton}
-              onPress={() => handleStartChatPress()}
-            >
-              <Text style={{ color: "#fff", alignSelf: "center" }}>
-                Start Chat
+
+        {/* Seller Card */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Seller</Text>
+          <View style={styles.sellerRow}>
+            <View style={styles.sellerAvatar}>
+              <Text style={styles.sellerInitials}>
+                {displayCustomer.firstName?.[0]}
+                {displayCustomer.lastName?.[0]}
               </Text>
-            </TouchableOpacity>
+            </View>
+            <View style={styles.sellerInfo}>
+              <Text style={styles.sellerName}>
+                {displayCustomer.firstName} {displayCustomer.lastName}
+              </Text>
+              <View style={styles.sellerMeta}>
+                <Ionicons name="star" size={12} color={COLOR.amber} />
+                <Text style={styles.sellerRating}>4.9 • 48 sales</Text>
+              </View>
+            </View>
+            {!isOwner && (
+              <View style={styles.sellerActions}>
+                <TouchableOpacity
+                  style={styles.callBtn}
+                  onPress={handleCallPress}
+                >
+                  <Ionicons name="call" size={16} color={COLOR.white} />
+                  <Text style={styles.callBtnText}>Call</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.smsBtn}
+                  onPress={handleSMSPress}
+                >
+                  <Ionicons
+                    name="chatbubble-outline"
+                    size={16}
+                    color={COLOR.jade}
+                  />
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        </View>
+
+        {/* Details Grid */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Details</Text>
+          <View style={styles.detailsGrid}>
+            {detailItems
+              .filter((d) => d.value)
+              .map((item) => (
+                <View key={item.label} style={styles.detailItem}>
+                  <Text style={styles.detailLabel}>{item.label}</Text>
+                  <Text style={styles.detailValue}>{item.value}</Text>
+                </View>
+              ))}
+          </View>
+        </View>
+
+        {/* Description */}
+        {filteredProduct.shortDescription && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Description</Text>
+            <Text style={styles.description}>
+              {filteredProduct.shortDescription}
+            </Text>
           </View>
         )}
-        <View style={styles.detailCard}>
-          <View style={{ width: "50%" }}>
-            <Text
-              style={{ color: COLOR.palesky, fontWeight: "bold", padding: 5 }}
-            >
-              Location: {filteredProduct[0].productLocation}
-            </Text>
-            <Text
-              style={{ color: COLOR.palesky, fontWeight: "bold", padding: 5 }}
-            >
-              Desc: {filteredProduct[0].shortDescription}
-            </Text>
+
+        {/* Chat Box */}
+        {!isOwner && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Start a conversation</Text>
+            <View style={styles.quickReplies}>
+              {[
+                "Is this available?",
+                "What's the final price?",
+                "Can we meet today?",
+              ].map((msg) => (
+                <TouchableOpacity
+                  key={msg}
+                  style={styles.quickReply}
+                  onPress={() => setMessage(msg)}
+                >
+                  <Text style={styles.quickReplyText}>{msg}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TextField
+              placeholder="Write a message..."
+              value={message}
+              onChangeText={setMessage}
+              multiline
+              numberOfLines={2}
+            />
+            <View style={{ height: 12 }} />
+            <Button
+              title="Send Message"
+              onPress={handleStartChatPress}
+              fullWidth
+              icon={<Ionicons name="send" size={16} color={COLOR.white} />}
+            />
           </View>
+        )}
+
+        {/* Owner Actions */}
+        {isOwner && (
+          <View style={styles.card}>
+            <View style={styles.ownerActions}>
+              <Button
+                title="Edit Product"
+                variant="outline"
+                onPress={() =>
+                  navigation.navigate("edit_product", {
+                    product: filteredProduct,
+                  })
+                }
+                icon={
+                  <Ionicons
+                    name="create-outline"
+                    size={16}
+                    color={COLOR.jade}
+                  />
+                }
+              />
+              <Button
+                title="Remove"
+                variant="danger"
+                onPress={() => {}}
+                icon={
+                  <Ionicons
+                    name="trash-outline"
+                    size={16}
+                    color={COLOR.white}
+                  />
+                }
+              />
+            </View>
+          </View>
+        )}
+
+        {/* Similar Products */}
+        {otherProducts.length > 0 && (
+          <View style={styles.similarSection}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Similar Products</Text>
+            </View>
+            <FlatList
+              data={otherProducts}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyExtractor={(item) => item._id}
+              contentContainerStyle={styles.similarList}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={styles.similarItem}
+                  onPress={() =>
+                    navigation.push("product_detail", { productId: item._id })
+                  }
+                >
+                  <ProductCard
+                    catagory={`${item.brandName} ${item.productName}`}
+                    imageUrl={item.image?.url}
+                    price={item.price}
+                    condition={item.condition}
+                  />
+                </TouchableOpacity>
+              )}
+            />
+          </View>
+        )}
+      </ScrollView>
+
+      {/* Bottom CTA */}
+      {!isOwner && (
+        <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 8 }]}>
+          <TouchableOpacity
+            style={styles.wishlistBarBtn}
+            onPress={handleWishListPress}
+          >
+            <Ionicons
+              name={wishlisted ? "heart" : "heart-outline"}
+              size={22}
+              color={wishlisted ? COLOR.coral : COLOR.iron}
+            />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.chatBarBtn}
+            onPress={handleStartChatPress}
+          >
+            <Ionicons name="chatbubble" size={18} color={COLOR.white} />
+            <Text style={styles.chatBarText}>Chat with Seller</Text>
+          </TouchableOpacity>
         </View>
-      </View>
-      <View>
-        <Text style={{ color: COLOR.palesky, fontWeight: "bold", padding: 5 }}>
-          Other Products
-        </Text>
-        <FlatList
-          data={otherProducts}
-          renderItem={renderItem}
-          keyExtractor={(item) => item._id}
-          numColumns={2}
-          contentContainerStyle={styles.gridRow}
-        />
-      </View>
-    </ScrollView>
+      )}
+    </View>
   );
 };
 
 export default ProductDetail;
 
 const styles = StyleSheet.create({
-  myProduct: {
-    width: "100%",
-    height: 200,
-    alignSelf: "center",
-    objectFit: "contain",
+  screen: {
+    flex: 1,
+    backgroundColor: COLOR.offWhite,
   },
-  topCard: {
-    width: "95%",
-    alignSelf: "center",
-    backgroundColor: "#fff",
-    padding: 5,
-    borderRadius: 10,
-    marginTop: -10,
-  },
-  topInnerCard: {
-    padding: 10,
-    display: "flex",
-    flexDirection: "row",
-    width: "95%",
-    gap: 5,
-  },
-  topInnerCards: {
-    padding: 10,
-    display: "flex",
-    flexDirection: "row",
-    width: "95%",
-    gap: 5,
-  },
-  reqButton: {
-    padding: 12,
-    width: "50%",
-    borderWidth: 1,
-    borderColor: COLOR.jade,
-    borderRadius: 10,
-    display: "flex",
-    flexDirection: "row",
+  loadingScreen: {
+    flex: 1,
+    alignItems: "center",
     justifyContent: "center",
+    gap: 12,
+    backgroundColor: COLOR.offWhite,
   },
-
-  cButton: {
-    width: "25%",
-    paddingTop: 8,
+  loadingText: {
+    fontSize: 16,
+    color: COLOR.mist,
+  },
+  stickyHeader: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 100,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
     paddingBottom: 8,
-    borderWidth: 1,
-    borderColor: COLOR.jade,
-    borderRadius: 10,
+  },
+  headerBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: COLOR.white,
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 4,
+    shadowColor: COLOR.shadowDark,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+  },
+  headerActions: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  productImage: {
+    width: "100%",
+    height: 280,
+    backgroundColor: COLOR.blackhaze,
+  },
+  titleSection: {
+    backgroundColor: COLOR.white,
+    padding: 16,
+    marginBottom: 8,
+  },
+  titleRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    marginBottom: 10,
+  },
+  titleInfo: {
+    flex: 1,
+    marginRight: 12,
+  },
+  brand: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLOR.jade,
+    textTransform: "uppercase",
+    letterSpacing: 0.8,
+    marginBottom: 2,
+  },
+  productName: {
+    fontSize: 20,
+    fontWeight: "700",
+    color: COLOR.shark,
+    lineHeight: 26,
+  },
+  price: {
+    fontSize: 20,
+    fontWeight: "800",
+    color: COLOR.jade,
+  },
+  metaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  conditionBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  badgeNew: {
+    backgroundColor: COLOR.aquasqueeze,
+  },
+  badgeUsed: {
+    backgroundColor: COLOR.amberLight,
+  },
+  conditionText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: COLOR.iron,
+  },
+  locationChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+  },
+  locationText: {
+    fontSize: 12,
+    color: COLOR.mist,
+  },
+  card: {
+    backgroundColor: COLOR.white,
+    marginHorizontal: 16,
+    marginBottom: 12,
+    borderRadius: 16,
+    padding: 16,
+    elevation: 1,
+    shadowColor: COLOR.shadow,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 1,
+    shadowRadius: 4,
+  },
+  cardTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: COLOR.shark,
+    marginBottom: 12,
+  },
+  sellerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  sellerAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: COLOR.aquasqueeze,
+    alignItems: "center",
     justifyContent: "center",
   },
-  callButton: {
-    padding: 12,
-    width: "50%",
+  sellerInitials: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: COLOR.jade,
+  },
+  sellerInfo: {
+    flex: 1,
+  },
+  sellerName: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: COLOR.shark,
+  },
+  sellerMeta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    marginTop: 2,
+  },
+  sellerRating: {
+    fontSize: 12,
+    color: COLOR.mist,
+  },
+  sellerActions: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "center",
+  },
+  callBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     backgroundColor: COLOR.jade,
-    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
   },
-  contactCard: {
-    marginVertical: 5,
-    width: "95%",
-    alignSelf: "center",
-    backgroundColor: "#fff",
-    padding: 5,
-    borderRadius: 10,
+  callBtnText: {
+    color: COLOR.white,
+    fontSize: 13,
+    fontWeight: "600",
   },
-  chatButton: {
-    marginVertical: 10,
-    padding: 12,
-    alignSelf: "center",
-    width: "95%",
-    backgroundColor: "#FFB534",
-    borderRadius: 10,
+  smsBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: COLOR.aquasqueeze,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  detailCard: {
-    marginVertical: 5,
-    display: "flex",
+  detailsGrid: {
     flexDirection: "row",
-    width: "95%",
-    alignSelf: "center",
-    backgroundColor: "#fff",
-    padding: 5,
-    borderRadius: 10,
+    flexWrap: "wrap",
+    gap: 12,
   },
-  productList: {
-    width: "100%",
-    height: 160,
-    backgroundColor: "#fff",
-    display: "flex",
+  detailItem: {
+    width: "45%",
+    backgroundColor: COLOR.offWhite,
+    borderRadius: 10,
+    padding: 10,
+  },
+  detailLabel: {
+    fontSize: 11,
+    color: COLOR.mist,
+    fontWeight: "500",
+    marginBottom: 3,
+  },
+  detailValue: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: COLOR.iron,
+  },
+  description: {
+    fontSize: 14,
+    color: COLOR.palesky,
+    lineHeight: 22,
+  },
+  quickReplies: {
     flexDirection: "row",
-    borderBottomWidth: 1,
-    borderBottomColor: COLOR.palesky,
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 12,
+  },
+  quickReply: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: COLOR.aquasqueeze,
+    borderWidth: 1,
+    borderColor: COLOR.swansdown,
+  },
+  quickReplyText: {
+    fontSize: 12,
+    color: COLOR.jade,
+    fontWeight: "500",
+  },
+  ownerActions: {
+    flexDirection: "row",
+    gap: 12,
+    justifyContent: "center",
+  },
+  similarSection: {
+    marginVertical: 8,
+  },
+  sectionHeader: {
+    paddingHorizontal: 16,
+    marginBottom: 10,
+  },
+  sectionTitle: {
+    fontSize: 17,
+    fontWeight: "700",
+    color: COLOR.shark,
+  },
+  similarList: {
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  similarItem: {
+    width: 150,
+  },
+  bottomBar: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: COLOR.white,
+    paddingTop: 12,
+    paddingHorizontal: 16,
+    borderTopWidth: 1,
+    borderTopColor: COLOR.border,
+    elevation: 12,
+    shadowColor: COLOR.shadowDark,
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+  },
+  wishlistBarBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1.5,
+    borderColor: COLOR.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  chatBarBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: COLOR.jade,
+    borderRadius: 14,
+    paddingVertical: 13,
+  },
+  chatBarText: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: COLOR.white,
   },
 });

@@ -1,169 +1,162 @@
-import React, { useEffect } from "react";
-import { Link, Tabs } from "expo-router";
-import { Ionicons, AntDesign } from "@expo/vector-icons";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { FontAwesome } from "@expo/vector-icons";
-import { Pressable, StyleSheet } from "react-native";
+import React from "react";
+import { Tabs } from "expo-router";
+import {
+  Ionicons,
+  MaterialCommunityIcons,
+  FontAwesome5,
+} from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import { useAuth } from "../../../context/AuthContext";
-import Navbar from "../../../components/shared/Navbar";
-import { Fontisto } from "@expo/vector-icons";
-import { MaterialIcons } from "@expo/vector-icons";
+import { COLOR } from "../../../constants/color";
+import { View, StyleSheet, Platform } from "react-native";
 
 export default function AppTabs() {
   const { authState } = useAuth();
   const navigation = useNavigation();
 
+  const guard = (e, route) => {
+    if (!authState.authenticated) {
+      e.preventDefault();
+      navigation.navigate("auth");
+    }
+  };
+
+  const tabScreenOptions = {
+    tabBarStyle: styles.tabBar,
+    tabBarActiveTintColor: COLOR.jade,
+    tabBarInactiveTintColor: COLOR.mist,
+    tabBarLabelStyle: styles.tabLabel,
+    tabBarHideOnKeyboard: true,
+    headerShown: false,
+  };
+
   return (
-    <Tabs
-      screenOptions={{
-        tabBarHideOnKeyboard: true,
-      }}
-    >
+    <Tabs screenOptions={tabScreenOptions}>
       <Tabs.Screen
         name="home"
         options={{
-          tabBarIcon: () => (
-            <Ionicons style={styles.icons} name="home" size={20} />
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon
+              name={focused ? "home" : "home-outline"}
+              color={color}
+              focused={focused}
+            />
           ),
-
           tabBarLabel: "Home",
-          tabBarActiveBackgroundColor: "#c7e2d9",
-          tabBarLabelStyle: {
-            fontSize: 14,
-            fontWeight: "bold",
-            color: "#00a76f",
-            marginBottom: 5,
-          },
-          headerShown: false,
         }}
       />
 
       <Tabs.Screen
         name="wish_list"
-        listeners={{
-          tabPress: (e) => {
-            e.preventDefault();
-            authState.authenticated
-              ? navigation.navigate("wish_list")
-              : navigation.navigate("auth");
-          },
-        }}
+        listeners={{ tabPress: (e) => guard(e) }}
         options={{
-          header: () => <Navbar />,
-          tabBarIcon: () => (
-            <MaterialIcons name="favorite" style={styles.icons} size={20} />
-          ),
-          tabBarLabel: "WishList",
-          tabBarActiveBackgroundColor: "#c7e2d9",
-
-          tabBarLabelStyle: {
-            fontSize: 14,
-            fontWeight: "bold",
-            color: "#00a76f",
-            marginBottom: 5,
-          },
-        }}
-      />
-      <Tabs.Screen
-        name="sell"
-        listeners={{
-          tabPress: (e) => {
-            e.preventDefault();
-            authState.authenticated
-              ? navigation.navigate("sell")
-              : navigation.navigate("auth");
-          },
-        }}
-        options={{
-          header: () => <Navbar />,
-          tabBarIcon: () => (
-            <FontAwesome
-              style={styles.icons}
-              name="shopping-basket"
-              size={20}
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon
+              name={focused ? "heart" : "heart-outline"}
+              color={color}
+              focused={focused}
             />
           ),
+          tabBarLabel: "Wishlist",
+        }}
+      />
+
+      <Tabs.Screen
+        name="sell"
+        listeners={{ tabPress: (e) => guard(e) }}
+        options={{
+          tabBarIcon: ({ color, focused }) => (
+            <View style={styles.sellIconWrapper}>
+              <Ionicons name="add" size={26} color={COLOR.white} />
+            </View>
+          ),
           tabBarLabel: "Sell",
-          tabBarActiveBackgroundColor: "#c7e2d9",
-          tabBarLabelStyle: {
-            fontSize: 14,
-            fontWeight: "bold",
-            color: "#00a76f",
-            marginBottom: 5,
-          },
+          tabBarLabelStyle: [styles.tabLabel, { color: COLOR.jade }],
         }}
       />
 
       <Tabs.Screen
         name="message"
-        listeners={{
-          tabPress: (e) => {
-            e.preventDefault();
-            authState.authenticated
-              ? navigation.navigate("message")
-              : navigation.navigate("auth");
-          },
-        }}
+        listeners={{ tabPress: (e) => guard(e) }}
         options={{
-          header: () => <Navbar />,
-
-          tabBarIcon: () => (
-            <MaterialCommunityIcons
-              style={styles.icons}
-              name="message-processing"
-              size={20}
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon
+              name={focused ? "chatbubble" : "chatbubble-outline"}
+              color={color}
+              focused={focused}
             />
           ),
-          tabBarLabel: "Message",
-          tabBarActiveBackgroundColor: "#c7e2d9",
-          tabBarLabelStyle: {
-            fontSize: 14,
-            fontWeight: "bold",
-            color: "#00a76f",
-            marginBottom: 5,
-          },
+          tabBarLabel: "Messages",
         }}
       />
+
       <Tabs.Screen
         name="profile"
-        listeners={{
-          tabPress: (e) => {
-            e.preventDefault();
-            authState.authenticated
-              ? navigation.navigate("profile")
-              : navigation.navigate("auth");
-          },
-        }}
+        listeners={{ tabPress: (e) => guard(e) }}
         options={{
-          tabBarIcon: () => (
-            <AntDesign style={styles.icons} z name="user" size={20} />
-          ),
-          headerTitle: "Profile",
-          headerRight: () => (
-            <Pressable
-              style={{ marginRight: 20 }}
-              onPress={() => navigation.navigate("setting")}
-            >
-              <Ionicons name="settings-sharp" size={24} color="black" />
-            </Pressable>
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon
+              name={focused ? "person" : "person-outline"}
+              color={color}
+              focused={focused}
+            />
           ),
           tabBarLabel: "Profile",
-          tabBarActiveBackgroundColor: "#c7e2d9",
-          tabBarLabelStyle: {
-            fontSize: 14,
-            fontWeight: "bold",
-            color: "#00a76f",
-            marginBottom: 5,
-          },
         }}
       />
     </Tabs>
   );
 }
 
+function TabIcon({ name, color, focused }) {
+  return (
+    <View style={[styles.iconWrapper, focused && styles.iconWrapperActive]}>
+      <Ionicons name={name} size={22} color={color} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  icons: {
-    color: "#00a76f",
+  tabBar: {
+    backgroundColor: COLOR.white,
+    borderTopWidth: 1,
+    borderTopColor: COLOR.border,
+    height: Platform.OS === "ios" ? 85 : 62,
+    paddingBottom: Platform.OS === "ios" ? 24 : 8,
+    paddingTop: 6,
+    elevation: 16,
+    shadowColor: COLOR.shadowDark,
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+  },
+  tabLabel: {
+    fontSize: 11,
+    fontWeight: "600",
+    marginTop: 2,
+  },
+  iconWrapper: {
+    width: 36,
+    height: 32,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  iconWrapperActive: {
+    backgroundColor: COLOR.aquasqueeze,
+  },
+  sellIconWrapper: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: COLOR.jade,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: -14,
+    elevation: 6,
+    shadowColor: COLOR.jade,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 8,
   },
 });

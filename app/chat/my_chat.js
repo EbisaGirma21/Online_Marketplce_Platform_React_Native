@@ -1,279 +1,164 @@
-import React, { useContext, useEffect, useRef, useState } from "react";
+/**
+ * Chat screen — fully offline, no socket.io connection.
+ */
+import React, { useContext, useEffect, useState } from "react";
 import {
   View,
   KeyboardAvoidingView,
-  ScrollView,
   StyleSheet,
   TextInput,
   Text,
   Pressable,
   Image,
   FlatList,
+  TouchableOpacity,
+  Platform,
 } from "react-native";
-import { Entypo } from "@expo/vector-icons";
 import { Ionicons } from "@expo/vector-icons";
-import { FontAwesome } from "@expo/vector-icons";
-import { Stack, useSearchParams } from "expo-router";
-import EmojiSelector from "react-native-emoji-selector";
+import { Stack } from "expo-router";
 import MessageContext from "../../context/MessageContext";
 import { useAuth } from "../../context/AuthContext";
 import { COLOR } from "../../constants/color";
-import { useRoute } from "@react-navigation/native";
-import { io } from "socket.io-client";
+import { useRoute, useNavigation } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
+import { SAMPLE_USERS } from "../../constants/sampleData";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const ChatMessages = () => {
-  const routes = useRoute();
-  const { id: recepientId } = routes.params;
-  const { id, getMyCustomer, myCustomer } = useAuth();
-  const { messages, fetchMessages, sendMessage } = useContext(MessageContext);
-  const socket = useRef();
-  const [showEmojiSelector, setShowEmojiSelector] = useState(false);
+  const route = useRoute();
+  const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
+  const { id: recipientId } = route.params;
+
+  const { id } = useAuth();
+  const { messages, fetchMessages, sendMessage, isLoading } =
+    useContext(MessageContext);
   const [message, setMessage] = useState("");
 
-  useEffect(() => {
-    socket.current = io("http://192.168.137.55:8900");
-  }, []);
-
-  // get message use effect
-  useEffect(() => {
-    socket.current.on("receive_message", () => {
-      fetchMessages(recepientId);
-    });
-  }, []);
-
-  useEffect(() => {
-    socket.current.on("chat_room", () => {
-      fetchMessages(recepientId);
-    });
-  }, []);
-
-  useEffect(() => {
-    fetchMessages(recepientId);
-  }, []);
-
-  // get customer use effect
-  useEffect(() => {
-    getMyCustomer();
-  }, []);
-
-  const handleEmojiPress = () => {
-    setShowEmojiSelector(!showEmojiSelector);
-  };
-  const handleSendPress = async () => {
-    const messageType = "text";
-    socket.current.emit("send_message");
-    //   id,
-    //   recepientId,
-    //   messageType,
-    //   message,
-    // });
-    const result = await sendMessage(recepientId, messageType, message);
-    if (result && result.error) {
-      alert(result.message);
-      console.log("Error Sent");
-    } else {
-      fetchMessages(recepientId);
-      setMessage("");
-    }
+  // Find recipient info from sample users
+  const recipient = SAMPLE_USERS.find((u) => u._id === recipientId) ?? {
+    firstName: "User",
+    lastName: "",
+    image: { url: null },
   };
 
-  // time formater
-  function formatTimestamp(timestamp) {
+  useEffect(() => {
+    fetchMessages(recipientId);
+  }, [recipientId]);
+
+  const handleSend = async () => {
+    const text = message.trim();
+    if (!text) return;
+    setMessage("");
+    await sendMessage(recipientId, "text", text);
+  };
+
+  function formatTime(timestamp) {
     const date = new Date(timestamp);
-    const hours = date.getHours();
-    const minutes = date.getMinutes();
-
-    const formattedHours = hours % 12 === 0 ? 12 : hours % 12;
-    const formattedMinutes = minutes < 10 ? `0${minutes}` : minutes;
-    const period = hours < 12 ? "AM" : "PM";
-
-    return `${formattedHours}:${formattedMinutes} ${period}`;
+    const h = date.getHours();
+    const m = date.getMinutes();
+    const hh = h % 12 === 0 ? 12 : h % 12;
+    const mm = m < 10 ? `0${m}` : m;
+    return `${hh}:${mm} ${h < 12 ? "AM" : "PM"}`;
   }
 
-  const filterCustomerById = myCustomer.customers.filter((custom) => {
-    return custom._id === recepientId;
-  });
-
-  const formatDatetamp = (timestamp, formatType) => {
-    const currentDate = new Date();
-    const date = new Date(timestamp);
-
-    if (isNaN(date.getTime())) {
-      return "Invalid Date";
-    }
-
-    // Set time parts to midnight (00:00:00)
-    currentDate.setHours(0, 0, 0, 0);
-    date.setHours(0, 0, 0, 0);
-
-    if (formatType === "day") {
-      const timeDifference = currentDate - date;
-      const oneDay = 24 * 60 * 60 * 1000;
-
-      if (timeDifference < oneDay) {
-        return "Today";
-      } else if (timeDifference < 2 * oneDay) {
-        return "Yesterday";
-      } else {
-        const options = { month: "long", day: "numeric" };
-        return date.toLocaleDateString("en-US", options);
-      }
-    } else if (formatType === "year") {
-      const options = { month: "long", day: "numeric", year: "numeric" };
-      return date.toLocaleDateString("en-US", options);
-    } else {
-      return "Invalid formatType";
-    }
-  };
-
-  let pastDate = "2022-01-01T12:00:00.000Z";
-  let form = "year";
-
   const renderItem = ({ item }) => {
-    let isEqual = false;
-    const date1 = new Date(item.timeStamp);
-    const date2 = new Date(pastDate);
-
-    if (
-      date1.getDay() === date2.getDay() &&
-      date1.getFullYear() === date2.getFullYear() &&
-      date1.getMonth() === date2.getMonth()
-    ) {
-      isEqual = true;
-    } else if (date1.getFullYear() !== date2.getFullYear()) {
-      form = "year";
-      pastDate = item.timeStamp;
-    } else if (date1.getMonth() !== date2.getMonth()) {
-      form = "day";
-      pastDate = item.timeStamp;
-    } else {
-      form = "day";
-      pastDate = item.timeStamp;
-    }
+    const isMine = item.senderId?._id === id || item.senderId === id;
     return (
-      <>
-        {/* {!isEqual && (
-          <Text
-            style={{
-              alignSelf: "center",
-              padding: 10,
-              backgroundColor: COLOR.blackhaze,
-              borderRadius: 20,
-              marginTop: 2,
-              elevation: 1,
-            }}
-          >
-            {formatDatetamp(item.timeStamp, form)}
-          </Text>
-        )} */}
-        <Pressable
-          style={
-            item.senderId._id === id
-              ? {
-                  alignSelf: "flex-end",
-                  backgroundColor: "#C8FAD6",
-                  padding: 8,
-                  maxWidth: "80%",
-                  minWidth: "25%",
-                  borderRadius: 7,
-                  margin: 10,
-                  paddingHorizontal: 10,
-                  borderRadius: 10,
-                  elevation: 1,
-                }
-              : {
-                  alignSelf: "flex-start",
-                  backgroundColor: COLOR.blackhaze,
-                  padding: 8,
-                  maxWidth: "80%",
-                  minWidth: "25%",
-                  borderRadius: 7,
-                  margin: 10,
-                  paddingHorizontal: 10,
-                  borderRadius: 10,
-                  elevation: 1,
-                }
-          }
-        >
-          <Text style={{ fontSize: 20 }}>{item.message}</Text>
-          <Text style={{ alignSelf: "flex-end", marginTop: -2, fontSize: 9 }}>
-            {formatTimestamp(item.timeStamp)}
-          </Text>
-        </Pressable>
-      </>
+      <View
+        style={[
+          styles.bubble,
+          isMine ? styles.bubbleMine : styles.bubbleTheirs,
+        ]}
+      >
+        <Text style={[styles.bubbleText, isMine && styles.bubbleTextMine]}>
+          {item.message}
+        </Text>
+        <Text style={[styles.bubbleTime, isMine && styles.bubbleTimeMine]}>
+          {formatTime(item.timeStamp)}
+        </Text>
+      </View>
     );
   };
 
-  const myInputCardStyle = StyleSheet.flatten([
-    styles.myInputCard,
-    {
-      marginBottom: showEmojiSelector ? 0 : 10,
-    },
-  ]);
-
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }}>
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
+    >
       <StatusBar style="dark" />
+
+      {/* Header via Stack.Screen */}
       <Stack.Screen
         options={{
           headerTitle: () => (
-            <View style={styles.myHeader}>
+            <View style={styles.headerTitle}>
               <Image
-                style={styles.mypp}
+                style={styles.headerAvatar}
                 source={
-                  filterCustomerById[0].image.url
-                    ? { uri: filterCustomerById[0].image.url }
+                  recipient.image?.url
+                    ? { uri: recipient.image.url }
                     : require("../../assets/myphoto.png")
                 }
               />
-              <Text style={styles.topname}>
-                {filterCustomerById[0].firstName}
-              </Text>
+              <View>
+                <Text style={styles.headerName}>
+                  {recipient.firstName} {recipient.lastName}
+                </Text>
+                <Text style={styles.headerStatus}>Online</Text>
+              </View>
             </View>
           ),
+          headerLeft: () => (
+            <TouchableOpacity
+              onPress={() => navigation.goBack()}
+              style={{ paddingLeft: 8 }}
+            >
+              <Ionicons name="arrow-back" size={22} color={COLOR.shark} />
+            </TouchableOpacity>
+          ),
+          headerStyle: { backgroundColor: COLOR.white },
+          headerShadowVisible: true,
         }}
       />
+
+      {/* Message list (inverted = newest at bottom) */}
       <FlatList
         data={messages}
         renderItem={renderItem}
         keyExtractor={(item) => item._id}
-        // ref={(ref) => {
-        //   this.flastList = ref;
-        // }}
-        // onContentSizeChange={() => this.flastList.scrollToEnd()}
-        showsVerticalScrollIndicator={false}
         inverted
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.messageList}
+        ListEmptyComponent={
+          <View style={styles.emptyState}>
+            <Ionicons name="chatbubbles-outline" size={44} color={COLOR.mist} />
+            <Text style={styles.emptyText}>No messages yet. Say hi!</Text>
+          </View>
+        }
       />
 
-      <View style={myInputCardStyle}>
-        <Entypo
-          onPress={handleEmojiPress}
-          name="emoji-happy"
-          size={24}
-          color={COLOR.jade}
-        />
+      {/* Input bar */}
+      <View style={[styles.inputBar, { paddingBottom: insets.bottom + 8 }]}>
         <TextInput
-          placeholder="Type your message..."
-          style={styles.myInput}
+          placeholder="Type a message..."
+          placeholderTextColor={COLOR.mist}
+          style={styles.input}
           value={message}
-          onChangeText={(text) => setMessage(text)}
-          onFocus={() => setShowEmojiSelector(false)}
+          onChangeText={setMessage}
+          multiline
+          returnKeyType="send"
+          onSubmitEditing={handleSend}
         />
-        <Entypo name="camera" size={24} color={COLOR.jade} />
-        <Ionicons name="mic" size={24} color={COLOR.jade} />
-        <Pressable onPress={handleSendPress}>
-          <FontAwesome name="send" size={24} color={COLOR.jade} />
-        </Pressable>
+        <TouchableOpacity
+          style={[styles.sendBtn, !message.trim() && styles.sendBtnDisabled]}
+          onPress={handleSend}
+          disabled={!message.trim() || isLoading}
+        >
+          <Ionicons name="send" size={18} color={COLOR.white} />
+        </TouchableOpacity>
       </View>
-      {showEmojiSelector && (
-        <EmojiSelector
-          style={styles.emojiSelector}
-          onEmojiSelected={(emoji) =>
-            setMessage((prevMessage) => prevMessage + emoji)
-          }
-        />
-      )}
     </KeyboardAvoidingView>
   );
 };
@@ -281,35 +166,114 @@ const ChatMessages = () => {
 export default ChatMessages;
 
 const styles = StyleSheet.create({
-  myInput: {
+  flex: {
     flex: 1,
-    height: 40,
-    borderWidth: 1,
-    borderColor: COLOR.jade,
-    paddingHorizontal: 10,
-    borderRadius: 20,
+    backgroundColor: COLOR.offWhite,
   },
-  mypp: {
-    width: 50,
-    height: 50,
-    borderRadius: 50,
-  },
-  myHeader: {
-    display: "flex",
+  headerTitle: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: 10,
   },
-  myInputCard: {
-    display: "flex",
-    flexDirection: "row",
+  headerAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: COLOR.blackhaze,
+  },
+  headerName: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: COLOR.shark,
+  },
+  headerStatus: {
+    fontSize: 11,
+    color: COLOR.jade,
+    fontWeight: "500",
+  },
+  messageList: {
+    paddingHorizontal: 12,
+    paddingVertical: 16,
+  },
+  bubble: {
+    maxWidth: "78%",
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 6,
+  },
+  bubbleMine: {
+    alignSelf: "flex-end",
+    backgroundColor: COLOR.jade,
+    borderBottomRightRadius: 4,
+  },
+  bubbleTheirs: {
+    alignSelf: "flex-start",
+    backgroundColor: COLOR.white,
+    borderBottomLeftRadius: 4,
+    elevation: 1,
+    shadowColor: COLOR.shadow,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 1,
+    shadowRadius: 3,
+  },
+  bubbleText: {
+    fontSize: 15,
+    color: COLOR.shark,
+    lineHeight: 20,
+  },
+  bubbleTextMine: {
+    color: COLOR.white,
+  },
+  bubbleTime: {
+    fontSize: 10,
+    color: COLOR.mist,
+    alignSelf: "flex-end",
+    marginTop: 4,
+  },
+  bubbleTimeMine: {
+    color: "rgba(255,255,255,0.65)",
+  },
+  emptyState: {
     alignItems: "center",
-    padding: 10,
+    paddingVertical: 60,
+    gap: 10,
+    transform: [{ scaleY: -1 }], // compensate for inverted FlatList
+  },
+  emptyText: {
+    fontSize: 14,
+    color: COLOR.mist,
+  },
+  inputBar: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    backgroundColor: COLOR.white,
     borderTopWidth: 1,
-    borderTopColor: COLOR.jade,
-    gap: 5,
+    borderTopColor: COLOR.border,
+    gap: 10,
   },
-  emojiSelector: {
-    height: 250,
+  input: {
+    flex: 1,
+    minHeight: 42,
+    maxHeight: 120,
+    backgroundColor: COLOR.blackhaze,
+    borderRadius: 21,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    fontSize: 15,
+    color: COLOR.shark,
+  },
+  sendBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: COLOR.jade,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sendBtnDisabled: {
+    backgroundColor: COLOR.mist,
   },
 });

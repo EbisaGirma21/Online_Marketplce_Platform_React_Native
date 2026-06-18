@@ -6,181 +6,241 @@ import {
   KeyboardAvoidingView,
   TouchableWithoutFeedback,
   Keyboard,
-  Image,
+  Platform,
+  ScrollView,
 } from "react-native";
 import React, { useState } from "react";
-import { TextInput } from "react-native-gesture-handler";
 import { Link } from "expo-router";
 import { useNavigation } from "@react-navigation/native";
 import { useAuth } from "../../context/AuthContext";
-import * as Device from "expo-device";
-import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
+import { COLOR } from "../../constants/color";
+import { Ionicons } from "@expo/vector-icons";
+import TextField from "../../components/shared/TextField";
+import Button from "../../components/shared/Button";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function Signin() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [emailError, setEmailError] = useState("");
+  const [passwordError, setPasswordError] = useState("");
   const { onLogin, isLoading } = useAuth();
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
 
-  const handleSigninPress = async () => {
-    if (!email || !password) {
-      alert("Please fill all field!");
+  const validate = () => {
+    let valid = true;
+    if (!email) {
+      setEmailError("Email is required");
+      valid = false;
+    } else if (!/\S+@\S+\.\S+/.test(email)) {
+      setEmailError("Enter a valid email");
+      valid = false;
     } else {
-      const myToken = await registerForPushNotificationsAsync();
-      const result = await onLogin(email, password, myToken);
-      if (result && result.error) {
-        alert(result.message);
-      } else {
-        setEmail("");
-        setPassword("");
-        navigation.navigate("home");
-      }
+      setEmailError("");
     }
+    if (!password) {
+      setPasswordError("Password is required");
+      valid = false;
+    } else {
+      setPasswordError("");
+    }
+    return valid;
   };
 
-  async function registerForPushNotificationsAsync() {
-    let token;
-    if (Platform.OS === "android") {
-      await Notifications.setNotificationChannelAsync("default", {
-        name: "default",
-        importance: Notifications.AndroidImportance.MAX,
-        vibrationPattern: [0, 250, 250, 250],
-        lightColor: "#FF231F7C",
-      });
-    }
-
-    if (Device.isDevice) {
-      const { status: existingStatus } =
-        await Notifications.getPermissionsAsync();
-      let finalStatus = existingStatus;
-      if (existingStatus !== "granted") {
-        const { status } = await Notifications.requestPermissionsAsync();
-        finalStatus = status;
-      }
-      if (finalStatus !== "granted") {
-        alert("Failed to get push token for push notification!");
-        return;
-      }
-
-      token = (
-        await Notifications.getExpoPushTokenAsync({
-          projectId: "d29e0a1a-3a9c-440b-acb3-ed371c6be510",
-        })
-      ).data;
+  const handleSigninPress = async () => {
+    if (!validate()) return;
+    const result = await onLogin(email, password);
+    if (result && result.error) {
+      setPasswordError(result.message || "Invalid credentials");
     } else {
-      alert("Must use physical device for Push Notifications");
+      setEmail("");
+      setPassword("");
+      navigation.navigate("(drawer)");
     }
-    return token;
-  }
+  };
 
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={styles.mainContainer}
+      style={styles.flex}
     >
-      <StatusBar style="dark" />
+      <StatusBar style="dark" backgroundColor="#ffffff" />
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-        <View style={{ width: "100%", height: "100%" }}>
-          <View style={styles.container}>
-            <Image
-              source={require("../../assets/web.png")}
-              style={styles.mycard}
-            />
-            <Text style={styles.titleText}>Welcome back to Your market!</Text>
-            <TextInput
-              autoComplete="email"
-              keyboardType="email-address"
-              style={styles.textInput}
-              placeholder="Email address"
-              onChangeText={(text) => setEmail(text)}
-              value={email}
-            />
-            <TextInput
-              style={styles.textInput}
-              placeholder="Password"
-              onChangeText={(text) => setPassword(text)}
-              secureTextEntry
-              value={password}
-            />
-            <Link style={styles.link} href="forgot_password">
-              <Text style={{ textAlign: "right" }}>Forgot Password?</Text>
-            </Link>
-            <TouchableOpacity
-              style={styles.button}
-              onPress={handleSigninPress}
-              disabled={isLoading}
-            >
-              <Text style={styles.buttonText}>Sign in</Text>
-            </TouchableOpacity>
+        <ScrollView
+          contentContainerStyle={[
+            styles.container,
+            { paddingTop: insets.top + 20 },
+          ]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* Logo / Illustration */}
+          <View style={styles.logoContainer}>
+            <View style={styles.logoCircle}>
+              <Ionicons name="storefront" size={40} color={COLOR.white} />
+            </View>
+            <Text style={styles.appName}>My Market</Text>
+            <Text style={styles.tagline}>Buy & Sell with ease</Text>
           </View>
-          <Link style={styles.signUp} href="/auth/signup">
-            <Text>
-              Don't have an account? <Text>Sign up</Text>
-            </Text>
-          </Link>
-        </View>
+
+          {/* Form Card */}
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Welcome back</Text>
+            <Text style={styles.cardSubtitle}>Sign in to your account</Text>
+
+            <View style={styles.fields}>
+              <TextField
+                label="Email address"
+                placeholder="you@example.com"
+                keyboardType="email-address"
+                autoComplete="email"
+                value={email}
+                onChangeText={setEmail}
+                error={emailError}
+                leftIcon={
+                  <Ionicons name="mail-outline" size={18} color={COLOR.mist} />
+                }
+              />
+              <TextField
+                label="Password"
+                placeholder="Your password"
+                secureTextEntry
+                value={password}
+                onChangeText={setPassword}
+                error={passwordError}
+                leftIcon={
+                  <Ionicons
+                    name="lock-closed-outline"
+                    size={18}
+                    color={COLOR.mist}
+                  />
+                }
+              />
+            </View>
+
+            <Link href="forgot_password" asChild>
+              <TouchableOpacity style={styles.forgotLink}>
+                <Text style={styles.forgotText}>Forgot Password?</Text>
+              </TouchableOpacity>
+            </Link>
+
+            <Button
+              title="Sign In"
+              onPress={handleSigninPress}
+              loading={isLoading}
+              fullWidth
+              size="lg"
+              style={styles.signInBtn}
+            />
+          </View>
+
+          {/* Footer */}
+          <View style={styles.footer}>
+            <Text style={styles.footerText}>Don't have an account? </Text>
+            <Link href="/auth/signup" asChild>
+              <TouchableOpacity>
+                <Text style={styles.footerLink}>Sign Up</Text>
+              </TouchableOpacity>
+            </Link>
+          </View>
+        </ScrollView>
       </TouchableWithoutFeedback>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  mainContainer: {
+  flex: {
     flex: 1,
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
+    backgroundColor: COLOR.offWhite,
   },
   container: {
-    width: "100%",
-    flex: 1,
-    display: "flex",
-    flexDirection: "column",
+    flexGrow: 1,
+    paddingHorizontal: 20,
+    paddingBottom: 32,
+    alignItems: "center",
+  },
+  logoContainer: {
+    alignItems: "center",
+    marginBottom: 32,
+  },
+  logoCircle: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: COLOR.jade,
     alignItems: "center",
     justifyContent: "center",
-    gap: 20,
+    marginBottom: 12,
+    elevation: 8,
+    shadowColor: COLOR.jade,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 12,
   },
-  textInput: {
-    width: "70%",
-    padding: 10,
-    borderWidth: 1,
-    borderRadius: 10,
-    borderColor: "#00a76f",
-    fontSize: 18,
+  appName: {
+    fontSize: 26,
+    fontWeight: "800",
+    color: COLOR.shark,
+    letterSpacing: -0.5,
   },
-  titleText: {
-    fontSize: 25,
-    color: "#637381",
+  tagline: {
+    fontSize: 14,
+    color: COLOR.mist,
+    marginTop: 4,
   },
-  link: {
-    width: "70%",
-    textAlign: "right",
-  },
-  button: {
-    width: "70%",
-    backgroundColor: "#c7e2d9",
-    padding: 15,
-    borderRadius: 10,
-  },
-  buttonText: {
-    fontSize: 18,
-    color: "#00a76f",
-    alignSelf: "center",
-  },
-  signUp: {
-    padding: 20,
-    borderTopWidth: 1,
-    borderColor: "#00a76f",
+  card: {
     width: "100%",
-    textAlign: "center",
+    backgroundColor: COLOR.white,
+    borderRadius: 20,
+    padding: 24,
+    elevation: 4,
+    shadowColor: COLOR.shadowDark,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
   },
-  mycard: {
-    width: "90%",
-    height: 200,
-    alignSelf: "center",
-    // backgroundColor: COLOR.jade,
+  cardTitle: {
+    fontSize: 22,
+    fontWeight: "700",
+    color: COLOR.shark,
+    marginBottom: 4,
+  },
+  cardSubtitle: {
+    fontSize: 14,
+    color: COLOR.mist,
+    marginBottom: 24,
+  },
+  fields: {
+    gap: 12,
+  },
+  forgotLink: {
+    alignSelf: "flex-end",
+    marginTop: 10,
+    marginBottom: 20,
+  },
+  forgotText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: COLOR.jade,
+  },
+  signInBtn: {
+    borderRadius: 14,
+  },
+  footer: {
+    flexDirection: "row",
+    marginTop: 28,
+    alignItems: "center",
+  },
+  footerText: {
+    fontSize: 14,
+    color: COLOR.palesky,
+  },
+  footerLink: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: COLOR.jade,
   },
 });

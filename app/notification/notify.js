@@ -5,183 +5,186 @@ import {
   TouchableOpacity,
   FlatList,
 } from "react-native";
-import React, { useContext, useEffect } from "react";
+import React, { useContext } from "react";
 import { useNavigation } from "@react-navigation/native";
 import { COLOR } from "../../constants/color";
-import { useAuth } from "../../context/AuthContext";
 import MessageContext from "../../context/MessageContext";
-import { Entypo } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SAMPLE_CHAT_THREADS } from "../../constants/sampleData";
+import { useAuth } from "../../context/AuthContext";
 
 export default function Notify() {
-  const { authState, getMyCustomer, myCustomer, id } = useAuth();
+  const { id } = useAuth();
   const { updateStatus } = useContext(MessageContext);
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
 
-  // authState.authenticated effect
-  useEffect(() => {
-    const authChecker = async () => {
-      if (!authState.authenticated) {
-        navigation.navigate("home");
-      }
-    };
-
-    authChecker();
-  }, []);
-
-  // authState.authenticated effect
-  useEffect(() => {
-    getMyCustomer();
-  }, [id]);
-
-  const handleUserPress = async (id) => {
-    navigation.navigate(`chat/my_chat`, { id: id });
-    console.log(id);
-
-    await updateStatus(id);
+  const handleUserPress = async (recipientId) => {
+    await updateStatus(recipientId);
+    navigation.navigate("chat/my_chat", { id: recipientId });
   };
 
-  function formatTimestamp(timestamp) {
-    const date = new Date(timestamp);
-    const hours = date.getHours();
-    const minutes = date.getMinutes();
-
-    const formattedHours = hours % 12 === 0 ? 12 : hours % 12;
-    const formattedMinutes = minutes < 10 ? `0${minutes}` : minutes;
-    const period = hours < 12 ? "AM" : "PM";
-
-    return `${formattedHours}:${formattedMinutes} ${period}`;
+  function formatTimestamp(ts) {
+    const date = new Date(ts);
+    const now = new Date();
+    const diffMins = Math.floor((now - date) / 60000);
+    const diffHours = Math.floor(diffMins / 60);
+    const diffDays = Math.floor(diffHours / 24);
+    if (diffMins < 1) return "Just now";
+    if (diffMins < 60) return `${diffMins}m ago`;
+    if (diffHours < 24) return `${diffHours}h ago`;
+    if (diffDays < 7) return `${diffDays}d ago`;
+    return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
   }
 
-  const formatDatetamp = (timestamp) => {
-    const currentDate = new Date();
-    const date = new Date(timestamp);
-
-    if (isNaN(date.getTime())) {
-      return "Invalid Date";
-    }
-
-    // Set time parts to midnight (00:00:00)
-    currentDate.setHours(0, 0, 0, 0);
-    date.setHours(0, 0, 0, 0);
-
-    const timeDifference = currentDate - date;
-    const oneDay = 24 * 60 * 60 * 1000;
-
-    if (timeDifference < oneDay) {
-      return "Today";
-    } else if (timeDifference < 2 * oneDay) {
-      return "Yesterday";
-    } else {
-      const options = { month: "long", day: "numeric" };
-      return date.toLocaleDateString("en-US", options);
-    }
-  };
-
-  const renderItem1 = ({ item }) => (
-    <TouchableOpacity
-      onPress={() => handleUserPress(item._id)}
-      style={{
-        width: "100%",
-        display: "flex",
-        flexDirection: "row",
-        padding: 5,
-        backgroundColor: "#ddd",
-        borderBottomWidth: 1,
-        borderBottomColor: COLOR.swansdown,
-      }}
-    >
-      <View style={styles.userContainer}>
-        <View style={styles.container}>
-          <Text style={{ whiteSpace: "pre-line" }}>
-            <Text style={{ fontWeight: "bold" }}>
-              {item.firstName} {item.lastName}{" "}
-            </Text>{" "}
-            has sent a message. You've received a new message! Check it out.
-            Connect with your customer and promote your product, or make a
-            purchase.
+  const renderItem = ({ item }) => {
+    const isUnread =
+      item.chatStatus === "unseen" && item.recentMessage?.senderId !== id;
+    return (
+      <TouchableOpacity
+        onPress={() => handleUserPress(item._id)}
+        style={[styles.item, isUnread && styles.itemUnread]}
+        activeOpacity={0.7}
+      >
+        <View
+          style={[
+            styles.iconBox,
+            isUnread ? styles.iconBoxUnread : styles.iconBoxRead,
+          ]}
+        >
+          <Ionicons
+            name={isUnread ? "chatbubble" : "chatbubble-outline"}
+            size={20}
+            color={isUnread ? COLOR.white : COLOR.mist}
+          />
+        </View>
+        <View style={styles.content}>
+          <Text style={[styles.title, isUnread && styles.titleUnread]}>
+            <Text style={{ fontWeight: "700" }}>
+              {item.firstName} {item.lastName}
+            </Text>
+            {" sent you a message"}
           </Text>
-          <Text>New message received!</Text>
-          <Text>
-            {formatDatetamp(item.lastStatusChange) +
-              "  " +
-              formatTimestamp(item.lastStatusChange) || "Long time ago"}
+          <Text style={styles.preview} numberOfLines={1}>
+            {item.recentMessage?.message || "New message"}
+          </Text>
+          <Text style={styles.time}>
+            {formatTimestamp(item.lastStatusChange)}
           </Text>
         </View>
-      </View>
-
-      <TouchableOpacity
-        style={{ width: "10%", alignItems: "flex-end", padding: 10 }}
-      >
-        <Entypo name="dots-three-horizontal" size={15} color="black" />
+        {isUnread && <View style={styles.dot} />}
       </TouchableOpacity>
-    </TouchableOpacity>
-  );
-  if (myCustomer.customers && myCustomer.customers.length === 0) {
-    return (
-      <View style={{ width: "100%", height: "100%", justifyContent: "center" }}>
-        <Text style={{ alignSelf: "center" }}>No notification exist yet!</Text>
-      </View>
     );
-  }
+  };
+
   return (
-    <View>
-      {/* User cards */}
-      <StatusBar style="dark" />
-      <View style={styles.mainContainer}>
-        <FlatList
-          data={myCustomer.customers}
-          keyExtractor={(item) => item._id}
-          renderItem={renderItem1}
-          style={{
-            width: "100%",
-          }}
-        />
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
+      <StatusBar style="dark" backgroundColor="#ffffff" />
+      <View style={styles.header}>
+        <TouchableOpacity
+          style={styles.backBtn}
+          onPress={() => navigation.goBack()}
+        >
+          <Ionicons name="arrow-back" size={20} color={COLOR.shark} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Notifications</Text>
+        <View style={{ width: 36 }} />
       </View>
+      <FlatList
+        data={SAMPLE_CHAT_THREADS}
+        keyExtractor={(item) => item._id}
+        renderItem={renderItem}
+        contentContainerStyle={styles.list}
+        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        ListEmptyComponent={
+          <View style={styles.empty}>
+            <Ionicons
+              name="notifications-off-outline"
+              size={56}
+              color={COLOR.mist}
+            />
+            <Text style={styles.emptyTitle}>No notifications yet</Text>
+            <Text style={styles.emptySub}>
+              You'll see activity from buyers and sellers here
+            </Text>
+          </View>
+        }
+        showsVerticalScrollIndicator={false}
+      />
     </View>
   );
 }
-// }
 
-// my styles
 const styles = StyleSheet.create({
-  mainContainer: {
-    padding: 2,
-    gap: 10,
-  },
-
-  userContainer: {
-    flex: 1,
-    width: "95%",
-    display: "flex",
+  screen: { flex: 1, backgroundColor: COLOR.offWhite },
+  header: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: COLOR.white,
+    borderBottomWidth: 1,
+    borderBottomColor: COLOR.border,
   },
-  container: {
-    marginLeft: 10,
-    gap: 2,
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: COLOR.blackhaze,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  mypp: {
-    width: 60,
-    height: 60,
-    borderRadius: 50,
+  headerTitle: { fontSize: 18, fontWeight: "700", color: COLOR.shark },
+  list: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 32 },
+  item: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    paddingVertical: 14,
+    paddingHorizontal: 4,
+    gap: 12,
+    borderRadius: 12,
   },
-  name: {
-    fontSize: 15,
-    fontWeight: "bold",
-    color: "#000",
-    whiteSpace: "pre-line",
+  itemUnread: {
+    backgroundColor: COLOR.mintCream,
+    paddingHorizontal: 8,
+    marginHorizontal: -8,
   },
-  topname: {
-    fontSize: 15,
-    color: "#00a76f",
+  iconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  message: {
-    color: "#637381",
+  iconBoxUnread: { backgroundColor: COLOR.jade },
+  iconBoxRead: { backgroundColor: COLOR.blackhaze },
+  content: { flex: 1, gap: 3 },
+  title: { fontSize: 14, color: COLOR.iron, lineHeight: 20 },
+  titleUnread: { color: COLOR.shark },
+  preview: { fontSize: 13, color: COLOR.mist },
+  time: { fontSize: 11, color: COLOR.mist, marginTop: 2 },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: COLOR.jade,
+    marginTop: 6,
   },
-  time: {
-    fontSize: 15,
-    fontWeight: "bold",
-    color: "#000",
+  separator: { height: 1, backgroundColor: COLOR.border },
+  empty: { alignItems: "center", paddingVertical: 60, gap: 8 },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: "600",
+    color: COLOR.iron,
+    marginTop: 8,
+  },
+  emptySub: {
+    fontSize: 14,
+    color: COLOR.mist,
+    textAlign: "center",
+    paddingHorizontal: 32,
   },
 });

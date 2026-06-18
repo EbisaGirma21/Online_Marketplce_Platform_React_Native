@@ -1,30 +1,21 @@
 import React from "react";
 import { Stack } from "expo-router";
+import { COLOR } from "../../constants/color";
 
 function Layout() {
   return (
     <Stack
       screenOptions={{
         headerShown: false,
+        animation: "slide_from_right",
+        contentStyle: { backgroundColor: COLOR.offWhite },
       }}
     >
-      <Stack.Screen name="_setting" options={{ headerTitle: "Setting" }} />
-      <Stack.Screen
-        name="personal_info"
-        options={{ headerShown: true, headerTitle: "Personal Info" }}
-      />
-      <Stack.Screen
-        name="change_email"
-        options={{ headerShown: true, headerTitle: "Change Email" }}
-      />
-      <Stack.Screen
-        name="change_password"
-        options={{ headerShown: true, headerTitle: "Change Password" }}
-      />
-      <Stack.Screen
-        name="delete_account"
-        options={{ headerShown: true, headerTitle: "Delete Account" }}
-      />
+      <Stack.Screen name="_setting" />
+      <Stack.Screen name="personal_info" />
+      <Stack.Screen name="change_email" />
+      <Stack.Screen name="change_password" />
+      <Stack.Screen name="delete_account" />
     </Stack>
   );
 }

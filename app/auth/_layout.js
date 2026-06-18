@@ -1,17 +1,18 @@
-import { View, Text } from "react-native";
 import React from "react";
 import { Stack } from "expo-router";
+import { COLOR } from "../../constants/color";
 
-export default function page() {
+export default function AuthLayout() {
   return (
-    <Stack>
-      <Stack.Screen name="signin" options={{ headerTitle: "Sign in" }} />
-      <Stack.Screen
-        name="signup"
-        options={{
-          headerTitle: "Sign up",
-        }}
-      />
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        animation: "slide_from_bottom",
+        contentStyle: { backgroundColor: COLOR.offWhite },
+      }}
+    >
+      <Stack.Screen name="signin" options={{ headerShown: false }} />
+      <Stack.Screen name="signup" options={{ headerShown: false }} />
     </Stack>
   );
 }

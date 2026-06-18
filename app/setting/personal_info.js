@@ -6,63 +6,67 @@ import {
   TouchableWithoutFeedback,
   Keyboard,
   Image,
-  TextInput,
-  Pressable,
-  ToastAndroid,
+  ScrollView,
   TouchableOpacity,
+  Platform,
+  ToastAndroid,
 } from "react-native";
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { useNavigation } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
-import { FontAwesome } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import { COLOR } from "../../constants/color";
 import { StatusBar } from "expo-status-bar";
+import TextField from "../../components/shared/TextField";
+import Button from "../../components/shared/Button";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
 const PersonalInfo = () => {
-  // user Information edition
-
   const [image, setImage] = useState(null);
-
-  // context api
   const { onGetuser, user, updateProfile, updateInformation } = useAuth();
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
+
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [address, setAddress] = useState("");
+  const [phoneNumber, setPhoneNumber] = useState("");
 
   useEffect(() => {
     onGetuser();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // user Information edition
-  const [firstName, setFirstName] = useState(user.firstName);
-  const [lastName, setLastName] = useState(user.lastName);
-  const [address, setAddress] = useState(user.address);
-  const [phoneNumber, setPhoneNumber] = useState(user.phoneNumber);
+  useEffect(() => {
+    if (user) {
+      setFirstName(user.firstName || "");
+      setLastName(user.lastName || "");
+      setAddress(user.address || "");
+      setPhoneNumber(user.phoneNumber || "");
+    }
+  }, [user]);
 
-  // to pick an image from the
   const pickImage = async () => {
     try {
-      let result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.All,
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
-        quality: 1,
+        aspect: [1, 1],
+        quality: 0.8,
       });
-
-      if (!result.canceled) {
-        setImage(result.assets[0].uri);
-      }
+      if (!result.canceled) setImage(result.assets[0].uri);
     } catch (error) {
       console.error("Error picking image:", error);
     }
   };
 
-  const handleChangePress = async () => {
-    const formData = new FormData();
+  const handleSave = async () => {
+    let result;
     if (image) {
-      const localUri = image;
-      const filename = localUri.split("/").pop();
-
+      const formData = new FormData();
+      const filename = image.split("/").pop();
       formData.append("image", {
-        uri: localUri,
+        uri: image,
         name: filename,
         type: "image/jpeg",
       });
@@ -70,195 +74,237 @@ const PersonalInfo = () => {
       formData.append("lastName", lastName);
       formData.append("address", address);
       formData.append("phoneNumber", phoneNumber);
-    }
-    let result;
-    if (image) {
       result = await updateProfile(formData);
     } else {
       result = await updateInformation(
         firstName,
         lastName,
         address,
-        phoneNumber
+        phoneNumber,
       );
     }
 
     if (result && result.error) {
       alert(result.message);
     } else {
-      navigation.navigate("_setting");
-      showToast("Information Changed Successfully");
+      if (Platform.OS === "android") {
+        ToastAndroid.show("Profile updated!", ToastAndroid.SHORT);
+      }
+      navigation.goBack();
     }
   };
 
-  // toast Funtion
-  function showToast(message) {
-    ToastAndroid.show(message, ToastAndroid.SHORT);
-  }
+  const avatarSource = image
+    ? { uri: image }
+    : user?.image?.url
+      ? { uri: user.image.url }
+      : require("../../assets/myphoto.png");
 
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={styles.container}
+      style={styles.flex}
     >
-      <StatusBar style="dark" />
+      <StatusBar style="dark" backgroundColor="#ffffff" />
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-        <View style={styles.container}>
-          <View style={styles.topContainer}>
-            <View style={styles.halfCircle} />
-            <Text style={styles.myname}>
-              {user.firstName} {user.lastName}
-            </Text>
-            <TouchableOpacity style={styles.myppB} onPress={pickImage}>
-              <Image
-                style={styles.mypp}
-                source={
-                  image
-                    ? { uri: image }
-                    : user.image
-                    ? { uri: user.image.url }
-                    : require("../../assets/myphoto.png")
-                }
-              />
-            </TouchableOpacity>
-
-            <View
-              style={{
-                display: "flex",
-                flexDirection: "row",
-                width: "95%",
-                position: "absolute",
-                justifyContent: "center",
-                top: 175,
-                right: -20,
-              }}
+        <ScrollView
+          contentContainerStyle={[
+            styles.container,
+            { paddingTop: insets.top + 16 },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Header */}
+          <View style={styles.pageHeader}>
+            <TouchableOpacity
+              style={styles.backBtn}
+              onPress={() => navigation.goBack()}
             >
+              <Ionicons name="arrow-back" size={20} color={COLOR.shark} />
+            </TouchableOpacity>
+            <Text style={styles.pageTitle}>Personal Information</Text>
+            <View style={{ width: 36 }} />
+          </View>
+
+          {/* Avatar */}
+          <View style={styles.avatarSection}>
+            <View style={styles.avatarWrapper}>
+              <Image style={styles.avatar} source={avatarSource} />
               <TouchableOpacity
+                style={styles.editAvatarBtn}
                 onPress={pickImage}
-                style={{
-                  backgroundColor: "#000",
-                  borderRadius: 50,
-                  padding: 10,
-                  borderWidth: 1,
-                  borderColor: COLOR.jade,
-                }}
               >
-                <FontAwesome
-                  name="photo"
-                  size={14}
-                  color="#fff"
-                  style={{ alignSelf: "center" }}
-                />
+                <Ionicons name="camera" size={16} color={COLOR.white} />
               </TouchableOpacity>
             </View>
+            <Text style={styles.avatarName}>
+              {user?.firstName} {user?.lastName}
+            </Text>
+            <TouchableOpacity onPress={pickImage}>
+              <Text style={styles.changePhotoLink}>Change photo</Text>
+            </TouchableOpacity>
           </View>
-          <View style={styles.infoContainer}>
-            <TextInput
-              style={styles.textInput}
-              placeholder="First ame"
-              onChangeText={(text) => setFirstName(text)}
-              value={firstName}
-            />
-            <TextInput
-              style={styles.textInput}
-              placeholder="Last name"
-              onChangeText={(text) => setLastName(text)}
-              value={lastName}
-            />
-            <TextInput
-              style={styles.textInput}
-              placeholder="Address"
-              onChangeText={(text) => setAddress(text)}
+
+          {/* Form */}
+          <View style={styles.formCard}>
+            <Text style={styles.sectionTitle}>Basic Information</Text>
+
+            <View style={styles.rowFields}>
+              <View style={styles.halfField}>
+                <TextField
+                  label="First Name"
+                  placeholder="First name"
+                  value={firstName}
+                  onChangeText={setFirstName}
+                />
+              </View>
+              <View style={styles.halfField}>
+                <TextField
+                  label="Last Name"
+                  placeholder="Last name"
+                  value={lastName}
+                  onChangeText={setLastName}
+                />
+              </View>
+            </View>
+
+            <View style={{ height: 12 }} />
+            <TextField
+              label="Address"
+              placeholder="Your address"
               value={address}
+              onChangeText={setAddress}
+              leftIcon={
+                <Ionicons
+                  name="location-outline"
+                  size={18}
+                  color={COLOR.mist}
+                />
+              }
             />
-            <TextInput
-              style={styles.textInput}
-              placeholder="Phone number"
-              onChangeText={(text) => setPhoneNumber(text)}
+            <View style={{ height: 12 }} />
+            <TextField
+              label="Phone Number"
+              placeholder="+251..."
+              keyboardType="phone-pad"
               value={phoneNumber}
+              onChangeText={setPhoneNumber}
+              leftIcon={
+                <Ionicons name="call-outline" size={18} color={COLOR.mist} />
+              }
             />
 
-            <Pressable style={styles.editButton} onPress={handleChangePress}>
-              <Text
-                style={{ color: "#00a76f", fontSize: 18, alignSelf: "center" }}
-              >
-                Save
-              </Text>
-            </Pressable>
+            <View style={{ height: 24 }} />
+            <Button
+              title="Save Changes"
+              onPress={handleSave}
+              fullWidth
+              size="lg"
+            />
           </View>
-        </View>
+        </ScrollView>
       </TouchableWithoutFeedback>
     </KeyboardAvoidingView>
   );
 };
 
 export default PersonalInfo;
+
 const styles = StyleSheet.create({
-  container: {
+  flex: {
     flex: 1,
-    backgroundColor: "#fff",
-    flexDirection: "column",
+    backgroundColor: COLOR.offWhite,
   },
-  topContainer: {
-    position: "relative",
-    alignItems: "center",
+  container: {
+    paddingHorizontal: 16,
+    paddingBottom: 40,
   },
-  halfCircle: {
-    backgroundColor: "#c7e2d9",
-    width: 460,
-    height: 230,
-    borderBottomLeftRadius: 230,
-    borderBottomRightRadius: 230,
-    position: "absolute",
-    top: -50,
-  },
-  infoContainer: {
-    display: "flex",
-    flexDirection: "column",
-    justifyContent: "center",
-    alignItems: "center",
-    top: 210,
-  },
-  myname: {
-    fontSize: 25,
-    fontWeight: "bold",
-    color: "#00a76f",
-    position: "absolute",
-    top: 70,
-  },
-  mypp: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-  },
-  myppB: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    position: "absolute",
-    top: 110,
-  },
-  editButton: {
-    width: "70%",
-    backgroundColor: "#c7e2d9",
-    padding: 15,
-    paddingHorizontal: 50,
-    marginVertical: 10,
-    borderRadius: 10,
-  },
-  password: {
-    width: "80%",
-    display: "flex",
+  pageHeader: {
     flexDirection: "row",
+    alignItems: "center",
     justifyContent: "space-between",
+    marginBottom: 24,
   },
-  textInput: {
-    width: "70%",
-    padding: 10,
-    borderWidth: 1,
-    borderRadius: 10,
-    borderColor: "#00a76f",
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: COLOR.white,
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 2,
+    shadowColor: COLOR.shadow,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 1,
+    shadowRadius: 4,
+  },
+  pageTitle: {
     fontSize: 18,
-    marginTop: 19,
+    fontWeight: "700",
+    color: COLOR.shark,
+  },
+  avatarSection: {
+    alignItems: "center",
+    marginBottom: 24,
+  },
+  avatarWrapper: {
+    position: "relative",
+    marginBottom: 10,
+  },
+  avatar: {
+    width: 90,
+    height: 90,
+    borderRadius: 45,
+    borderWidth: 3,
+    borderColor: COLOR.swansdown,
+  },
+  editAvatarBtn: {
+    position: "absolute",
+    bottom: 0,
+    right: 0,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: COLOR.jade,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: COLOR.white,
+  },
+  avatarName: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: COLOR.shark,
+  },
+  changePhotoLink: {
+    fontSize: 14,
+    color: COLOR.jade,
+    fontWeight: "600",
+    marginTop: 4,
+  },
+  formCard: {
+    backgroundColor: COLOR.white,
+    borderRadius: 20,
+    padding: 20,
+    elevation: 2,
+    shadowColor: COLOR.shadow,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 1,
+    shadowRadius: 8,
+  },
+  sectionTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: COLOR.jade,
+    textTransform: "uppercase",
+    letterSpacing: 0.8,
+    marginBottom: 16,
+  },
+  rowFields: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  halfField: {
+    flex: 1,
   },
 });

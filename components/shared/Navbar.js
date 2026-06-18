@@ -1,102 +1,146 @@
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Platform,
+} from "react-native";
 import React, { useEffect } from "react";
-import { Ionicons, AntDesign } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { Link } from "expo-router";
 import { useNavigation } from "@react-navigation/native";
 import { useAuth } from "../../context/AuthContext";
+import { COLOR } from "../../constants/color";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-export default function Navbar() {
+export default function Navbar({ title = "My Market" }) {
   const navigation = useNavigation();
   const { authState, onLogout, getMyCustomer, myCustomer, id, role } =
     useAuth();
+  const insets = useSafeAreaInsets();
 
-  // authState.authenticated effect
   useEffect(() => {
     getMyCustomer();
   }, [id]);
-  return (
-    <View style={styles.container}>
-      <View style={styles.navComponent}>
-        {authState.authenticated ? (
-          role === "admin" ? (
-            <Ionicons
-              style={styles.icons}
-              name="menu-outline"
-              size={32}
-              onPress={() => navigation.toggleDrawer()}
-            />
-          ) : null
-        ) : null}
 
-        <Text style={styles.title}>My Market</Text>
-      </View>
-      <View style={styles.navComponent}>
-        {!authState.authenticated ? (
-          <Link href="/auth">
-            <Text style={styles.buttonText}>Sign in</Text>
-          </Link>
-        ) : null}
-        <Link href="/notification">
-          <View>
-            <Ionicons style={styles.notsicons} name="notifications" size={24} />
-            {myCustomer.customers && myCustomer.customers.length > 0 && (
-              <View style={styles.badge}>
-                <Text style={{ color: "#fff", alignSelf: "center" }}>
-                  {myCustomer.customers.length}
-                </Text>
-              </View>
-            )}
-          </View>
-        </Link>
-        <Ionicons style={styles.icons} name="cart-outline" size={24} />
-        {authState.authenticated ? (
-          <TouchableOpacity onPress={onLogout}>
-            <Text style={styles.buttonText}>Sign out</Text>
+  const notificationCount = myCustomer?.customers?.length ?? 0;
+
+  return (
+    <View style={[styles.container, { paddingTop: insets.top + 8 }]}>
+      <View style={styles.left}>
+        {authState.authenticated && role === "admin" && (
+          <TouchableOpacity
+            style={styles.iconButton}
+            onPress={() => navigation.toggleDrawer()}
+          >
+            <Ionicons name="menu-outline" size={24} color={COLOR.shark} />
           </TouchableOpacity>
-        ) : null}
+        )}
+        <Text style={styles.title}>{title}</Text>
+      </View>
+
+      <View style={styles.right}>
+        {!authState.authenticated ? (
+          <Link href="/auth" asChild>
+            <TouchableOpacity style={styles.signInButton}>
+              <Text style={styles.signInText}>Sign In</Text>
+            </TouchableOpacity>
+          </Link>
+        ) : (
+          <>
+            <Link href="/notification" asChild>
+              <TouchableOpacity style={styles.iconButton}>
+                <Ionicons
+                  name="notifications-outline"
+                  size={22}
+                  color={COLOR.shark}
+                />
+                {notificationCount > 0 && (
+                  <View style={styles.badge}>
+                    <Text style={styles.badgeText}>
+                      {notificationCount > 9 ? "9+" : notificationCount}
+                    </Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            </Link>
+            <TouchableOpacity style={styles.iconButton} onPress={onLogout}>
+              <Ionicons name="log-out-outline" size={22} color={COLOR.coral} />
+            </TouchableOpacity>
+          </>
+        )}
       </View>
     </View>
   );
 }
+
 const styles = StyleSheet.create({
   container: {
-    marginTop: 40,
-    padding: 15,
-    display: "flex",
+    backgroundColor: COLOR.white,
+    paddingBottom: 10,
+    paddingHorizontal: 16,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    borderBottomWidth: 1,
+    borderBottomColor: COLOR.border,
+    elevation: 2,
+    shadowColor: COLOR.shadow,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 1,
+    shadowRadius: 4,
   },
-  navComponent: {
-    display: "flex",
+  left: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: 8,
+  },
+  right: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
   },
   title: {
-    color: "#637381",
     fontSize: 20,
+    fontWeight: "700",
+    color: COLOR.jade,
+    letterSpacing: -0.3,
   },
-  icons: {
-    color: "#00a76f",
-  },
-  notsicons: {
-    color: "#00a76f",
+  iconButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLOR.blackhaze,
     position: "relative",
   },
   badge: {
-    backgroundColor: "#DC1A1A",
-    color: "#fff",
     position: "absolute",
-    top: -8,
-    right: -5,
-    width: 20,
-    height: 20,
-    borderRadius: 50,
-    padding: 2,
+    top: 2,
+    right: 2,
+    backgroundColor: COLOR.coral,
+    borderRadius: 8,
+    minWidth: 16,
+    height: 16,
     alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 3,
   },
-  buttonText: {
-    color: "#637381",
+  badgeText: {
+    color: COLOR.white,
+    fontSize: 9,
+    fontWeight: "700",
+  },
+  signInButton: {
+    backgroundColor: COLOR.jade,
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderRadius: 20,
+  },
+  signInText: {
+    color: COLOR.white,
+    fontSize: 13,
+    fontWeight: "600",
   },
 });

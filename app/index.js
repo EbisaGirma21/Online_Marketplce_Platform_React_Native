@@ -1,13 +1,6 @@
 import { Redirect } from "expo-router";
-import * as Notifications from "expo-notifications";
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  }),
-});
+// Entry point — redirect to the home tab inside the drawer
 export default function StartPage() {
-  return <Redirect href="/home" />;
+  return <Redirect href="/(drawer)/(tabs)/home" />;
 }

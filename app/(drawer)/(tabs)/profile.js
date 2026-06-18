@@ -1,146 +1,371 @@
 import React, { useEffect } from "react";
-import { View, Text, StyleSheet, Image, ActivityIndicator } from "react-native";
-import { AntDesign, Entypo, MaterialIcons } from "@expo/vector-icons";
+import {
+  View,
+  Text,
+  StyleSheet,
+  Image,
+  ActivityIndicator,
+  ScrollView,
+  TouchableOpacity,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../../../context/AuthContext";
 import { useNavigation } from "@react-navigation/native";
 import { COLOR } from "../../../constants/color";
 import { StatusBar } from "expo-status-bar";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SAMPLE_USERS } from "../../../constants/sampleData";
 
 export default function Profile() {
-  const { authState, onGetuser, user, id } = useAuth();
+  const { authState, onGetuser, user, id, onLogout } = useAuth();
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
 
-  // authState.authenticated effect
   useEffect(() => {
-    const authChecker = async () => {
-      if (!authState.authenticated) {
-        navigation.navigate("home");
-      }
-    };
-
-    authChecker();
+    if (!authState.authenticated) {
+      navigation.navigate("(drawer)");
+    }
   }, [authState.authenticated]);
 
   useEffect(() => {
     onGetuser();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  return user === null ? (
-    <ActivityIndicator style={styles.spinner} size="large" color={COLOR.jade} />
-  ) : (
-    <View style={styles.container}>
-      <StatusBar style="dark" />
-      <View style={styles.topContainer}>
-        <View style={styles.halfCircle} />
-        <Text style={styles.myname}>
-          {user.firstName} {user.lastName}
+  // Show the logged-in user, or fall back to first sample user
+  const displayUser = user && user.firstName ? user : SAMPLE_USERS[0];
+
+  const menuItems = [
+    {
+      id: "personal",
+      icon: "person-outline",
+      label: "Personal Information",
+      onPress: () => navigation.navigate("setting"),
+      color: COLOR.jade,
+      bg: COLOR.aquasqueeze,
+    },
+    {
+      id: "orders",
+      icon: "bag-outline",
+      label: "My Orders",
+      onPress: () => {},
+      color: COLOR.sky,
+      bg: COLOR.skyLight,
+    },
+    {
+      id: "wishlist",
+      icon: "heart-outline",
+      label: "Wishlist",
+      onPress: () => navigation.navigate("wish_list"),
+      color: COLOR.coral,
+      bg: COLOR.coralLight,
+    },
+    {
+      id: "messages",
+      icon: "chatbubble-outline",
+      label: "Messages",
+      onPress: () => navigation.navigate("message"),
+      color: COLOR.purple,
+      bg: COLOR.purpleLight,
+    },
+    {
+      id: "password",
+      icon: "lock-closed-outline",
+      label: "Change Password",
+      onPress: () => navigation.navigate("setting"),
+      color: COLOR.amber,
+      bg: COLOR.amberLight,
+    },
+    {
+      id: "logout",
+      icon: "log-out-outline",
+      label: "Sign Out",
+      onPress: onLogout,
+      color: COLOR.coral,
+      bg: COLOR.coralLight,
+      danger: true,
+    },
+  ];
+
+  if (!displayUser || typeof displayUser !== "object") {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color={COLOR.jade} />
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={{ paddingBottom: 32 }}
+      showsVerticalScrollIndicator={false}
+    >
+      <StatusBar style="light" backgroundColor="#00a76f" />
+
+      {/* Header */}
+      <View style={[styles.header, { paddingTop: insets.top + 24 }]}>
+        <View style={styles.avatarWrapper}>
+          <Image
+            style={styles.avatar}
+            source={
+              displayUser.image?.url
+                ? { uri: displayUser.image.url }
+                : require("../../../assets/myphoto.png")
+            }
+          />
+          <TouchableOpacity
+            style={styles.editAvatarBtn}
+            onPress={() => navigation.navigate("setting")}
+          >
+            <Ionicons name="camera" size={14} color={COLOR.white} />
+          </TouchableOpacity>
+        </View>
+
+        <Text style={styles.userName}>
+          {displayUser.firstName} {displayUser.lastName}
         </Text>
-        <Image
-          style={styles.mypp}
-          source={
-            user.image && user.image.url
-              ? { uri: user.image.url }
-              : require("../../../assets/myphoto.png")
-          }
-        />
-      </View>
-      <View style={styles.infoContainer}>
-        <View style={styles.detailContainer}>
-          <AntDesign name="user" size={24} color="#00a76f" />
-          <Text style={{ color: "#637381", fontSize: 18 }}>
-            {user.firstName} {user.lastName}
-          </Text>
-        </View>
-        <View style={styles.detailContainer}>
-          <Entypo name="address" size={24} color="#00a76f" />
-          <Text style={{ color: "#637381", fontSize: 18 }}>{user.address}</Text>
-        </View>
-        <View style={styles.detailContainer}>
-          <AntDesign name="phone" size={24} color="#00a76f" />
-          <Text style={{ color: "#637381", fontSize: 18 }}>
-            {user.phoneNumber}
-          </Text>
-        </View>
-        <View style={styles.detailContainer}>
-          <MaterialIcons name="email" size={24} color="#00a76f" />
-          <Text style={{ color: "#637381", fontSize: 18 }}>{user.email}</Text>
+        <Text style={styles.userEmail}>{displayUser.email}</Text>
+
+        <View style={styles.statsRow}>
+          <View style={styles.statItem}>
+            <Text style={styles.statValue}>12</Text>
+            <Text style={styles.statLabel}>Listings</Text>
+          </View>
+          <View style={styles.statDivider} />
+          <View style={styles.statItem}>
+            <Text style={styles.statValue}>48</Text>
+            <Text style={styles.statLabel}>Sold</Text>
+          </View>
+          <View style={styles.statDivider} />
+          <View style={styles.statItem}>
+            <Text style={styles.statValue}>4.9</Text>
+            <Text style={styles.statLabel}>Rating</Text>
+          </View>
         </View>
       </View>
-    </View>
+
+      {/* Info Card */}
+      <View style={styles.infoCard}>
+        {[
+          {
+            icon: "location-outline",
+            label: "Address",
+            value: displayUser.address,
+          },
+          {
+            icon: "call-outline",
+            label: "Phone",
+            value: displayUser.phoneNumber,
+          },
+          { icon: "mail-outline", label: "Email", value: displayUser.email },
+        ].map((item) => (
+          <View key={item.label} style={styles.infoRow}>
+            <View style={styles.infoIcon}>
+              <Ionicons name={item.icon} size={18} color={COLOR.jade} />
+            </View>
+            <View style={styles.infoContent}>
+              <Text style={styles.infoLabel}>{item.label}</Text>
+              <Text style={styles.infoValue}>{item.value || "—"}</Text>
+            </View>
+          </View>
+        ))}
+      </View>
+
+      {/* Menu */}
+      <View style={styles.menuCard}>
+        {menuItems.map((item, index) => (
+          <React.Fragment key={item.id}>
+            <TouchableOpacity
+              style={styles.menuItem}
+              onPress={item.onPress}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.menuIcon, { backgroundColor: item.bg }]}>
+                <Ionicons name={item.icon} size={18} color={item.color} />
+              </View>
+              <Text
+                style={[styles.menuLabel, item.danger && styles.dangerText]}
+              >
+                {item.label}
+              </Text>
+              <Ionicons name="chevron-forward" size={16} color={COLOR.mist} />
+            </TouchableOpacity>
+            {index < menuItems.length - 1 && (
+              <View style={styles.menuDivider} />
+            )}
+          </React.Fragment>
+        ))}
+      </View>
+
+      <Text style={styles.version}>My Market v1.0.0</Text>
+    </ScrollView>
   );
 }
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#fff",
-    flexDirection: "column",
+    backgroundColor: COLOR.offWhite,
   },
-  topContainer: {
-    position: "relative",
+  loadingContainer: {
+    flex: 1,
     alignItems: "center",
-  },
-  halfCircle: {
-    backgroundColor: COLOR.swansdown,
-    width: 460,
-    height: 230,
-    borderBottomLeftRadius: 230,
-    borderBottomRightRadius: 230,
-    position: "absolute",
-    top: -50,
-  },
-  detailContainer: {
-    display: "flex",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 20,
-    borderBottomColor: "#00a76f",
-    borderBottomWidth: 1,
-    width: "100%",
-    padding: 15,
-  },
-  infoContainer: {
-    display: "flex",
-    flexDirection: "column",
     justifyContent: "center",
+    backgroundColor: COLOR.offWhite,
+  },
+  header: {
+    backgroundColor: COLOR.jade,
     alignItems: "center",
-    top: 210,
+    paddingBottom: 28,
+    paddingHorizontal: 20,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+    marginBottom: 16,
   },
-  myname: {
-    fontSize: 25,
-    fontWeight: "bold",
-    color: "#00a76f",
+  avatarWrapper: {
+    position: "relative",
+    marginBottom: 12,
+  },
+  avatar: {
+    width: 90,
+    height: 90,
+    borderRadius: 45,
+    borderWidth: 3,
+    borderColor: COLOR.white,
+  },
+  editAvatarBtn: {
     position: "absolute",
-    top: 90,
+    bottom: 0,
+    right: 0,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: COLOR.jadeDark,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: COLOR.white,
   },
-  mypp: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    position: "absolute",
-    top: 120,
+  userName: {
+    fontSize: 20,
+    fontWeight: "700",
+    color: COLOR.white,
+    letterSpacing: -0.3,
   },
-  editButton: {
-    backgroundColor: "#c7e2d9",
-
-    padding: 15,
-    paddingHorizontal: 50,
-    marginVertical: 10,
-    borderRadius: 30,
+  userEmail: {
+    fontSize: 13,
+    color: "rgba(255,255,255,0.75)",
+    marginTop: 2,
+    marginBottom: 16,
   },
-  password: {
-    width: "80%",
-    display: "flex",
+  statsRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
+    backgroundColor: "rgba(255,255,255,0.15)",
+    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 24,
+    gap: 20,
   },
-  textInput: {
-    width: "70%",
-    padding: 10,
-    borderWidth: 1,
-    borderRadius: 10,
-    borderColor: "#00a76f",
+  statItem: {
+    alignItems: "center",
+  },
+  statValue: {
     fontSize: 18,
-    marginTop: 19,
+    fontWeight: "700",
+    color: COLOR.white,
+  },
+  statLabel: {
+    fontSize: 11,
+    color: "rgba(255,255,255,0.7)",
+    marginTop: 2,
+  },
+  statDivider: {
+    width: 1,
+    backgroundColor: "rgba(255,255,255,0.3)",
+  },
+  infoCard: {
+    marginHorizontal: 16,
+    backgroundColor: COLOR.white,
+    borderRadius: 16,
+    padding: 4,
+    marginBottom: 12,
+    elevation: 2,
+    shadowColor: COLOR.shadow,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 1,
+    shadowRadius: 8,
+  },
+  infoRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 14,
+    gap: 12,
+  },
+  infoIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: COLOR.aquasqueeze,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  infoContent: {
+    flex: 1,
+  },
+  infoLabel: {
+    fontSize: 11,
+    color: COLOR.mist,
+    fontWeight: "500",
+  },
+  infoValue: {
+    fontSize: 14,
+    color: COLOR.iron,
+    fontWeight: "500",
+    marginTop: 1,
+  },
+  menuCard: {
+    marginHorizontal: 16,
+    backgroundColor: COLOR.white,
+    borderRadius: 16,
+    padding: 4,
+    marginBottom: 16,
+    elevation: 2,
+    shadowColor: COLOR.shadow,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 1,
+    shadowRadius: 8,
+  },
+  menuItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 14,
+    gap: 12,
+  },
+  menuIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  menuLabel: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: "500",
+    color: COLOR.iron,
+  },
+  dangerText: {
+    color: COLOR.coral,
+  },
+  menuDivider: {
+    height: 1,
+    backgroundColor: COLOR.border,
+    marginHorizontal: 14,
+  },
+  version: {
+    textAlign: "center",
+    fontSize: 12,
+    color: COLOR.mist,
+    marginTop: 8,
   },
 });

@@ -1,27 +1,39 @@
 {
   "expo": {
-    "scheme": "acme",
-    "web": {
-      "bundler": "metro"
-    },
-    "plugins": [
-      "expo-router",
-      [
-        "expo-build-properties",
-        {
-          "android": {
-            "usesCleartextTraffic": true
-          }
-        }
-      ]
-    ],
     "name": "My Market",
-    "icon": "./assets/icon.png",
     "slug": "mymarket",
+    "scheme": "acme",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#fff"
+      "backgroundColor": "#00a76f"
+    },
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.ebisagirma21.mymarket"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#00a76f"
+      },
+      "package": "com.ebisagirma21.mymarket",
+      "permissions": ["INTERNET", "RECEIVE_BOOT_COMPLETED", "VIBRATE"],
+      "statusBar": {
+        "backgroundColor": "#00a76f",
+        "barStyle": "light-content",
+        "translucent": false
+      }
+    },
+    "web": {
+      "favicon": "./assets/icon.png",
+      "bundler": "metro"
     },
     "extra": {
       "router": {
@@ -31,12 +43,25 @@
         "projectId": "d29e0a1a-3a9c-440b-acb3-ed371c6be510"
       }
     },
-    "notification": {
-      "icon": "./assets/myphoto.png"
-    },
-    "owner": "ebisagirma21",
-    "android": {
-      "package": "com.ebisagirma21.mymarket"
-    }
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#00a76f"
+        }
+      ]
+    ],
+    "owner": "ebisagirma21"
   }
 }

@@ -1,83 +1,66 @@
+/**
+ * ProductContext — fully offline, sample-data driven.
+ */
 import { createContext, useState } from "react";
-import axios from "axios";
-import * as SecureStorage from "expo-secure-store";
-import { API_URL } from "./AuthContext";
+import { SAMPLE_PRODUCTS, SAMPLE_WISHLIST } from "../constants/sampleData";
 
 const ProductContext = createContext();
 
 const ProductProvider = ({ children }) => {
-  const [products, setProducts] = useState([]);
-  const [wishlist, setWishlist] = useState([]);
+  const [products, setProducts] = useState([...SAMPLE_PRODUCTS]);
+  const [wishlist, setWishlist] = useState([...SAMPLE_WISHLIST]);
 
+  // ── Products ──────────────────────────────────────────────────────────────
   const fetchProducts = async () => {
-    const response = await axios.get(`${API_URL}/product`);
-    setProducts(response.data);
+    // Already loaded from sample data — nothing to fetch
+    setProducts([...SAMPLE_PRODUCTS]);
   };
 
   const createProduct = async (formData) => {
-    const _id = await SecureStorage.getItemAsync("user");
-    try {
-      const response = await fetch(`${API_URL}/product`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-        body: formData,
-      });
-      fetchProducts();
-      return response;
-    } catch (e) {
-      return { error: true, message: e.response.data.message };
-    }
+    await _delay(600);
+    const newProduct = {
+      _id: `p${Date.now()}`,
+      productName: formData.get?.("productName") ?? "New Product",
+      brandName: formData.get?.("brandName") ?? "Unknown",
+      modelName: formData.get?.("modelName") ?? "",
+      specification: formData.get?.("specification") ?? "",
+      price: Number(formData.get?.("price")) ?? 0,
+      condition: formData.get?.("condition") ?? "New",
+      shortDescription: formData.get?.("shortDescription") ?? "",
+      productLocation: formData.get?.("location") ?? "",
+      catagory: formData.get?.("catagory") ?? "cat1",
+      amount: Number(formData.get?.("amount")) ?? 1,
+      image: { url: null },
+      productOwner: { _id: formData.get?.("owner") ?? "u1" },
+    };
+    SAMPLE_PRODUCTS.unshift(newProduct);
+    setProducts([...SAMPLE_PRODUCTS]);
+    return { data: newProduct };
   };
 
+  // ── Wishlist ──────────────────────────────────────────────────────────────
   const myWishList = async (productId) => {
-    const id = await SecureStorage.getItemAsync("user");
-    console.log(id, productId);
-    try {
-      const response = await axios.put(`${API_URL}/product/wishlist/${id}`, {
-        productId,
-      });
-      return response;
-    } catch (e) {
-      return { error: true, message: e.response.data.message };
+    await _delay(300);
+    const already = wishlist.find((p) => p._id === productId);
+    if (already) {
+      // Toggle off
+      const updated = wishlist.filter((p) => p._id !== productId);
+      setWishlist(updated);
+    } else {
+      const product = SAMPLE_PRODUCTS.find((p) => p._id === productId);
+      if (product) setWishlist((prev) => [...prev, product]);
     }
+    return { data: { message: "Wishlist updated" } };
   };
 
   const fetchMyWishList = async () => {
-    const id = await SecureStorage.getItemAsync("user");
-    const response = await axios.get(`${API_URL}/product/mywishlist/${id}`);
-    setWishlist(response.data);
+    setWishlist([...SAMPLE_WISHLIST]);
   };
 
-  const payment = async (amount, phoneNumber) => {
-    const myHeaders = new Headers();
-    myHeaders.append(
-      "Authorization",
-      "Bearer CHASECK_TEST-1x94uO95pov8QpnzHXI1bNgUl6FwLMyH"
-    );
-    myHeaders.append("Content-Type", "application/json");
-
-    const raw = JSON.stringify({
-      amount: amount,
-      currency: "ETB",
-      phone_number: phoneNumber,
-      tx_ref: "chewatatest-6669",
-      "customization[title]": "Payment for my favourite merchant",
-      "customization[description]": "I love online payments",
-    });
-
-    const requestOptions = {
-      method: "POST",
-      headers: myHeaders,
-      body: raw,
-      redirect: "follow",
-    };
-
-    const result = await fetch(
-      "https://chapa.link/donation/view/DN-B0B8xRFp3qUf"
-      // requestOptions
-    );
+  // ── Payment stub ──────────────────────────────────────────────────────────
+  const payment = async () => {
+    await _delay(400);
+    return { data: { message: "Payment initiated" } };
   };
 
   const valueToShare = {
@@ -98,5 +81,6 @@ const ProductProvider = ({ children }) => {
 };
 
 export { ProductProvider };
-
 export default ProductContext;
+
+const _delay = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -1,63 +1,57 @@
-import axios from "axios";
+/**
+ * AuthContext — fully offline, sample-data driven.
+ * No backend calls. Auth state persisted to localStorage (web) / SecureStore (native).
+ */
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import * as SecureStorage from "expo-secure-store";
 import { useNavigation } from "@react-navigation/native";
-import { io } from "socket.io-client";
+import { storage } from "../utils/storage";
+import { SAMPLE_USERS } from "../constants/sampleData";
 
 const TOKEN_KEY = "my-jwt";
 const CURRENT_USER = "user";
 const USER_ROLE = "role";
-<<<<<<< HEAD
-export const API_URL = "http://10.194.65.25:3000/api";
-=======
-export const API_URL = "http://192.168.137.55:8000/api";
 
->>>>>>> eeab43179540a07593b2089faa62e1e7be1f80e4
 const AuthContext = createContext();
-
-export const useAuth = () => {
-  return useContext(AuthContext);
-};
+export const useAuth = () => useContext(AuthContext);
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState([]);
-  const [customer, setCustomer] = useState([]);
-  const [myCustomer, setMyCustomer] = useState([]);
+  const [user, setUser] = useState(null);
+  const [customer, setCustomer] = useState(null);
+  const [myCustomer, setMyCustomer] = useState({ customers: [] });
   const [isLoading, setIsLoading] = useState(false);
-  const socket = useRef();
-
+  const [id, setId] = useState(null);
+  const [role, setRole] = useState("seller");
   const [authState, setAuthState] = useState({
     token: null,
     authenticated: false,
   });
-  const [id, setId] = useState(SecureStorage.getItemAsync(CURRENT_USER));
-  const [role, setRole] = useState("seller");
+  const socket = useRef(null); // kept as a ref stub — no real socket needed
   const navigation = useNavigation();
 
+  // ── Restore session on mount ────────────────────────────────────────────────
   useEffect(() => {
-    socket.current = io("http://192.168.137.55:8900");
-  }, []);
-
-  useEffect(() => {
-    const loadToken = async () => {
-      const token = await SecureStorage.getItemAsync(TOKEN_KEY);
-      const _id = await SecureStorage.getItemAsync(CURRENT_USER);
-      const role = await SecureStorage.getItemAsync(USER_ROLE);
-
-      if (token) {
-        axios.defaults.headers.common["Authorization"] = `Bearer ${token}`;
-        setId(_id);
-        setRole(role);
-        getUser();
-        setAuthState({ token: token, authenticated: true });
-        setIsLoading(false);
-
-        navigation.navigate("home");
+    const restoreSession = async () => {
+      try {
+        const token = await storage.getItem(TOKEN_KEY);
+        const _id = await storage.getItem(CURRENT_USER);
+        const _role = await storage.getItem(USER_ROLE);
+        if (token && _id) {
+          const found = SAMPLE_USERS.find((u) => u._id === _id);
+          if (found) {
+            setId(_id);
+            setRole(_role || "seller");
+            setUser(found);
+            setAuthState({ token, authenticated: true });
+          }
+        }
+      } catch (e) {
+        console.log("Session restore error:", e);
       }
     };
-    loadToken();
+    restoreSession();
   }, []);
 
+  // ── Register ────────────────────────────────────────────────────────────────
   const register = async (
     firstName,
     lastName,
@@ -65,220 +59,170 @@ export const AuthProvider = ({ children }) => {
     phoneNumber,
     email,
     password,
-    notificationToken
   ) => {
     setIsLoading(true);
-    try {
-      const result = await axios.post(`${API_URL}/user/registration`, {
-        firstName,
-        lastName,
-        address,
-        phoneNumber,
-        email,
-        password,
-        notificationToken,
-      });
+    await _delay(600);
+
+    const exists = SAMPLE_USERS.find((u) => u.email === email);
+    if (exists) {
       setIsLoading(false);
-      return result;
-    } catch (e) {
-      setIsLoading(false);
-      return { error: true, message: e.response.data.message };
+      return { error: true, message: "Email is already registered." };
     }
+
+    const newUser = {
+      _id: `u${Date.now()}`,
+      firstName,
+      lastName,
+      email,
+      password,
+      phoneNumber,
+      address,
+      role: "seller",
+      image: { url: null },
+    };
+
+    // Push into the in-memory array so login works right away
+    SAMPLE_USERS.push(newUser);
+    setIsLoading(false);
+    return { data: { message: "Registered successfully" } };
   };
 
-  const sellerRegistration = async (
-    kebeleId,
-    nationalId,
-    birthDate,
-    specificLoaction
-  ) => {
-    try {
-      const result = await axios.post(`${API_URL}/user/sellerRegistration`, {
-        kebeleId,
-        nationalId,
-        birthDate,
-        specificLoaction,
-        id,
-      });
-
-      return result;
-    } catch (e) {
-      return { error: true, message: e.response.data.message };
-    }
-  };
-
-  const login = async (email, password, myToken) => {
+  // ── Login ───────────────────────────────────────────────────────────────────
+  const login = async (email, password) => {
     setIsLoading(true);
-    try {
-      const result = await axios.post(`${API_URL}/user/login`, {
-        email,
-        password,
-        myToken,
-      });
+    await _delay(800);
 
-      setAuthState({ token: result.data.token, authenticated: true });
+    const found = SAMPLE_USERS.find(
+      (u) => u.email === email && u.password === password,
+    );
+
+    if (!found) {
       setIsLoading(false);
-
-      axios.defaults.headers.common[
-        "Authorization"
-      ] = `Bearer ${result.data.token}`;
-
-      await SecureStorage.setItemAsync(TOKEN_KEY, result.data.token);
-      await SecureStorage.setItemAsync(CURRENT_USER, result.data._id);
-      await SecureStorage.setItemAsync(USER_ROLE, result.data.role);
-
-      setId(result.data._id);
-      setRole(result.data.role);
-      setIsLoading(false);
-      return result;
-    } catch (e) {
-      setIsLoading(false);
-      return { error: true, message: e.response.data.message };
+      return { error: true, message: "Invalid email or password." };
     }
+
+    const token = `mock-token-${found._id}`;
+    await storage.setItem(TOKEN_KEY, token);
+    await storage.setItem(CURRENT_USER, found._id);
+    await storage.setItem(USER_ROLE, found.role);
+
+    setId(found._id);
+    setRole(found.role);
+    setUser(found);
+    setAuthState({ token, authenticated: true });
+    setIsLoading(false);
+    return { data: found };
   };
 
+  // ── Logout ──────────────────────────────────────────────────────────────────
+  const logout = async () => {
+    await storage.deleteItem(TOKEN_KEY);
+    await storage.deleteItem(CURRENT_USER);
+    await storage.deleteItem(USER_ROLE);
+    setId(null);
+    setRole("seller");
+    setUser(null);
+    setMyCustomer({ customers: [] });
+    setAuthState({ token: null, authenticated: false });
+    navigation.navigate("(drawer)");
+  };
+
+  // ── User helpers ────────────────────────────────────────────────────────────
   const getUser = async () => {
-    try {
-      const result = await axios.get(`${API_URL}/user/${id}`);
-      setUser(result.data);
-    } catch (e) {
-      return { error: true, message: e.response.data.message };
-    }
-  };
-  const fetchUsers = async () => {
-    try {
-      const result = await axios.get(`${API_URL}/user/`);
-      setUser(result.data);
-    } catch (e) {
-      return { error: true, message: e.response.data.message };
-    }
+    if (!id) return;
+    const found = SAMPLE_USERS.find((u) => u._id === id);
+    if (found) setUser(found);
   };
 
-  const getCustomer = async (id) => {
-    try {
-      const result = await axios.get(`${API_URL}/user/${id}`);
-      setCustomer(result.data);
-    } catch (e) {
-      return { error: true, message: e.response.data.message };
-    }
+  const getCustomer = async (customerId) => {
+    if (!customerId) return;
+    const found = SAMPLE_USERS.find((u) => u._id === customerId);
+    if (found) setCustomer(found);
   };
 
   const getMyCustomer = async () => {
-    try {
-      const result = await axios.get(`${API_URL}/user/customers/${id}`);
-      setMyCustomer(result.data);
-    } catch (e) {
-      console.log("this", e);
-      return { error: true, message: e.response.data.message };
-    }
+    if (!id) return;
+    // Return the other sample users as "customers" (people who messaged this user)
+    const others = SAMPLE_USERS.filter((u) => u._id !== id).map((u) => ({
+      ...u,
+      recentMessage: {
+        message: "Interested in your product!",
+        senderId: u._id,
+      },
+      chatStatus: "seen",
+      lastStatusChange: new Date(Date.now() - 3600000).toISOString(),
+      unSeenMessage: 0,
+    }));
+    setMyCustomer({ customers: others });
   };
 
-  const changePassword = async (currentPassword, newPassword) => {
-    try {
-      const result = await axios.post(`${API_URL}/user/change`, {
-        id,
-        currentPassword,
-        newPassword,
-      });
-      return result;
-    } catch (e) {
-      return { error: true, message: e.response.data.message };
-    }
+  const fetchUsers = async () => {
+    setUser(SAMPLE_USERS);
   };
 
-  const updateProfile = async (formData) => {
-    try {
-      const response = await fetch(`${API_URL}/user/${id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-        body: formData,
-      });
-
-      return response;
-    } catch (e) {
-      return { error: true, message: e.response.data.message };
-    }
-  };
-
+  // ── Profile updates (local only) ────────────────────────────────────────────
   const updateInformation = async (
     firstName,
     lastName,
     address,
-    phoneNumber
+    phoneNumber,
   ) => {
-    try {
-      const result = await axios.put(`${API_URL}/user/info/${id}`, {
+    await _delay(400);
+    const idx = SAMPLE_USERS.findIndex((u) => u._id === id);
+    if (idx !== -1) {
+      SAMPLE_USERS[idx] = {
+        ...SAMPLE_USERS[idx],
         firstName,
         lastName,
         address,
         phoneNumber,
-      });
-
-      return result;
-    } catch (e) {
-      return { error: true, message: e.response.data.message };
+      };
+      setUser(SAMPLE_USERS[idx]);
     }
+    return { data: { message: "Updated" } };
+  };
+
+  const updateProfile = async (formData) => {
+    await _delay(400);
+    return { data: { message: "Updated" } };
   };
 
   const updateEmail = async (email) => {
-    try {
-      const result = await axios.put(`${API_URL}/user/email/${id}`, {
-        email,
-      });
-
-      return result;
-    } catch (e) {
-      return { error: true, message: e.response.data.message };
+    await _delay(400);
+    const idx = SAMPLE_USERS.findIndex((u) => u._id === id);
+    if (idx !== -1) {
+      SAMPLE_USERS[idx] = { ...SAMPLE_USERS[idx], email };
+      setUser(SAMPLE_USERS[idx]);
     }
+    return { data: { message: "Email updated" } };
   };
 
-  const confirmEmail = async (email) => {
-    try {
-      const result = await axios.post(`${API_URL}/user/confirmation/`, {
-        email,
-      });
-      return result;
-    } catch (e) {
-      return { error: true, message: e.response.data.message };
-    }
-  };
-  const confirmCode = async (email, code) => {
-    try {
-      const result = await axios.post(`${API_URL}/user/confirmation/check`, {
-        email,
-        code,
-      });
-      return result;
-    } catch (e) {
-      return { error: true, message: e.response.data.message };
-    }
+  // ── Seller registration ─────────────────────────────────────────────────────
+  const sellerRegistration = async () => {
+    await _delay(600);
+    return { data: { message: "Verified" } };
   };
 
+  // ── Password helpers ────────────────────────────────────────────────────────
+  const changePassword = async (currentPassword, newPassword) => {
+    await _delay(400);
+    const found = SAMPLE_USERS.find((u) => u._id === id);
+    if (!found || found.password !== currentPassword) {
+      return { error: true, message: "Current password is incorrect." };
+    }
+    found.password = newPassword;
+    return { data: { message: "Password changed" } };
+  };
+
+  const confirmEmail = async () => ({ data: { message: "Code sent" } });
+  const confirmCode = async () => ({ data: { message: "Verified" } });
   const resetPassword = async (email, newPassword) => {
-    try {
-      const result = await axios.post(`${API_URL}/user/reset`, {
-        email,
-        newPassword,
-      });
-      return result;
-    } catch (e) {
-      return { error: true, message: e.response.data.message };
-    }
+    const found = SAMPLE_USERS.find((u) => u.email === email);
+    if (found) found.password = newPassword;
+    return { data: { message: "Password reset" } };
   };
 
-  const logout = async () => {
-    await SecureStorage.deleteItemAsync(TOKEN_KEY);
-    await SecureStorage.deleteItemAsync(CURRENT_USER);
-    await SecureStorage.deleteItemAsync(USER_ROLE);
-    setRole("");
-    setId("");
-    axios.defaults.headers.common["Authorization"] = "";
-    setAuthState({ token: null, authenticated: false });
-    navigation.navigate("auth");
-  };
-
+  // ── Value ───────────────────────────────────────────────────────────────────
   const value = {
     myCustomer,
     customer,
@@ -308,3 +252,6 @@ export const AuthProvider = ({ children }) => {
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
+
+// tiny async delay to simulate network feel
+const _delay = (ms) => new Promise((r) => setTimeout(r, ms));

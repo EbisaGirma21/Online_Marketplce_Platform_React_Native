@@ -28,14 +28,14 @@ export default function Sell() {
   const [price, setPrice] = useState(product.price);
   const [condition, setCondition] = useState(product.condition);
   const [shortDescription, setShortDescription] = useState(
-    product.shortDescription
+    product.shortDescription,
   );
 
   // authState.authenticated effect
   useEffect(() => {
     const authChecker = async () => {
       if (!authState.authenticated) {
-        navigation.navigate("home");
+        navigation.navigate("(drawer)");
       }
     };
 
